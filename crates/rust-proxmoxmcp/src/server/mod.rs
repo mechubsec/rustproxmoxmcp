@@ -8780,6 +8780,8 @@ mod tests {
         // tokens.json produces CallerCtx { grant: None, ... }.
         let grantless_caller = CallerCtx {
             token_name: "test-grantless-token".to_owned(),
+            token_created_at: None,
+            token_expires_at: None,
             grant: None,
             tools: ScopeSet::Wildcard,
             devices: ScopeSet::Wildcard,
