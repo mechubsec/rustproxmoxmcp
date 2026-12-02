@@ -20,7 +20,8 @@ ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} \
 # here stops rustup from trying to fetch the pinned file's clippy/rustfmt
 # components (CI-only tools) when the network is gone.
 ENV RUSTUP_TOOLCHAIN=1.100.0
-RUN cargo fetch --locked
+# Retried: a transient registry or GitHub failure should not fail the whole build.
+RUN for attempt in 1 2 3 4 5; do cargo fetch --locked && exit 0; sleep 10; done; exit 1
 
 ENV CARGO_NET_OFFLINE=true
 
