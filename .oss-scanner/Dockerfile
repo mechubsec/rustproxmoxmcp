@@ -16,9 +16,10 @@ ARG CARGO_BUILD_JOBS=4
 ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS} \
     RUSTFLAGS="-C force-frame-pointers=yes"
 
-# rust-toolchain.toml pins 1.100.0 with clippy and rustfmt; install them now
-# so cargo does not try to reach rustup once the network is gone.
-RUN rustup show active-toolchain || rustup toolchain install
+# The image ships exactly the 1.100.0 that rust-toolchain.toml pins. Naming it
+# here stops rustup from trying to fetch the pinned file's clippy/rustfmt
+# components (CI-only tools) when the network is gone.
+ENV RUSTUP_TOOLCHAIN=1.100.0
 RUN cargo fetch --locked
 
 ENV CARGO_NET_OFFLINE=true
