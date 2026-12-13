@@ -1,0 +1,30 @@
+# Example drop-in to expose rust-proxmoxmcp beyond loopback with TLS.
+#
+# Install to /etc/systemd/system/rust-proxmoxmcp.service.d/public-exposure.conf
+# (mkdir the directory first), replace the host names and TLS paths with your
+# own, then `systemctl daemon-reload && systemctl restart rust-proxmoxmcp`.
+#
+# The shipped unit binds 127.0.0.1 without TLS so it starts as installed. This
+# drop-in is NOT installed by default: the values below are site-specific and
+# the TLS files must exist before the service will start. Never bind a
+# non-loopback address without TLS (or a TLS-terminating proxy): bearer tokens
+# and Proxmox API secrets would cross the network in the clear.
+
+[Service]
+# systemd requires clearing the shipped ExecStart= before replacing it.
+ExecStart=
+ExecStart=/usr/local/bin/rust-proxmoxmcp \
+    --clusters-file /etc/proxmoxmcp/clusters.json \
+    --state-file ${STATE_DIRECTORY}/changeset-state.json \
+    --tokens-file /var/lib/proxmoxmcp/tokens.json \
+    --transport streamable-http \
+    --host 0.0.0.0 --port 30031 \
+    --allowed-host proxmoxmcp.example.org \
+    --allowed-origin https://proxmoxmcp.example.org \
+    --tls-cert /etc/proxmoxmcp/tls/fullchain.pem \
+    --tls-key /etc/proxmoxmcp/tls/privkey.pem \
+    --audit-format json \
+    --audit-log-file /var/lib/proxmoxmcp/audit.jsonl \
+    --audit-journald \
+    --audit-redact devices=hmac \
+    --audit-hmac-key-file /etc/proxmoxmcp/audit-hmac.key
