@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+Built on mecmcp v0.39.0.
+
+### Changed
+
+- The packaged systemd unit now binds `127.0.0.1` without TLS (bearer tokens
+  still required), so it starts as installed; the old placeholder
+  `example.org` hosts and nonexistent TLS paths made it fail. Public exposure
+  (allowed host/origin, TLS) is a drop-in:
+  `packaging/systemd/public-exposure.conf.example`, shipped in the tarball.
+  Hosts with their own drop-in that clears `ExecStart=` are unaffected (#261).
+- mecmcp crates and the shared release workflows move from v0.36.0 / v0.38.4
+  to v0.39.0.
+
 ### Documentation
 
 - README: `Install with your agent` prompt and `guides/agent-install.md` (verified, user-approved install steps for an AI agent). The guide resolves the latest release tag at run time, so it carries no version to bump; it reaches a release tag only from the next release.
