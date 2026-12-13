@@ -34,7 +34,7 @@ before you run it.
 | Signing workflow (tarball) | `mechubsec/mecmcp/.github/workflows/reusable-sign-release-tarball.yml`, trigger `release` |
 | Signing workflow (image) | `mechubsec/mecmcp/.github/workflows/reusable-release-image.yml`, trigger `push` |
 | OIDC issuer | `https://token.actions.githubusercontent.com` |
-| Endpoint | `http://127.0.0.1:30031/mcp` (HTTP, with the drop-in below) or stdio |
+| Endpoint | `http://127.0.0.1:30031/mcp` (HTTP, the shipped unit's default) or stdio |
 | LXC layout | user `proxmoxmcp`; config `/etc/proxmoxmcp/` (`clusters.json`, `secrets/<cluster>.token`, `audit-hmac.key`); state `/var/lib/proxmoxmcp/` (`tokens.json`, `changeset-state.json`, `audit.jsonl`); unit `rust-proxmoxmcp.service` |
 | Platform | Debian 13 only for the LXC package: `install.sh` refuses anything else and the binary needs GLIBC 2.38 |
 | Proxmox credentials | One API token per cluster (`token_id` plus a secret in `token_secret_file`, or `token_secret_env`), never `root@pam` |
@@ -125,9 +125,10 @@ anything. Then read and report:
   - It makes no network calls other than `apt-get`.
 - `packaging/systemd/rust-proxmoxmcp.service`: the hardening flags, the egress
   allow-list (loopback, link-local and RFC 1918 only), and that it does not
-  pass `--lab-mode`. **Its `ExecStart` is a template**: it expects TLS files
-  under `/etc/proxmoxmcp/tls/` and the host name `proxmoxmcp.example.org`, so
-  the service will not start until a drop-in replaces it (step 6). Report that.
+  pass `--lab-mode`. Its `ExecStart` is a safe default: loopback
+  (`127.0.0.1:30031`), plaintext, tokens required, so it starts as installed.
+  Public exposure (host/origin, TLS) is a separate drop-in example,
+  `packaging/systemd/public-exposure.conf.example`. Report that.
 - The README sections "Change control", "Authorization model" and "The
   Proxmox-side token: least privilege, not `root@pam`". Summarize them.
 - The token scope you intend to mint (see step 4).
@@ -209,28 +210,11 @@ ownership and modes: `chown -R proxmoxmcp:proxmoxmcp /etc/proxmoxmcp
 /var/lib/proxmoxmcp`, files `0600`, `secrets/` `0700`. Follow
 [`docs/HOW-TO-SETUP-LXC.md`](../docs/HOW-TO-SETUP-LXC.md) sections 5 and 6.
 
-Then replace the template `ExecStart` with a drop-in at
-`/etc/systemd/system/rust-proxmoxmcp.service.d/override.conf` (create the
-directory first; do not edit the shipped unit). No `--lab-mode`:
-
-```ini
-[Service]
-ExecStart=
-ExecStart=/usr/local/bin/rust-proxmoxmcp \
-    --clusters-file /etc/proxmoxmcp/clusters.json \
-    --tokens-file /var/lib/proxmoxmcp/tokens.json \
-    --state-file /var/lib/proxmoxmcp/changeset-state.json \
-    --transport streamable-http \
-    --host 127.0.0.1 \
-    --port 30031 \
-    --allowed-host 127.0.0.1:30031 \
-    --allowed-origin http://127.0.0.1:30031 \
-    --audit-format json \
-    --audit-log-file /var/lib/proxmoxmcp/audit.jsonl \
-    --audit-journald \
-    --audit-redact devices=hmac \
-    --audit-hmac-key-file /etc/proxmoxmcp/audit-hmac.key
-```
+The shipped unit already binds `127.0.0.1:30031` over plaintext HTTP with
+tokens required, so no drop-in is needed for a local client. Exposing it to
+other hosts needs a drop-in; start from
+`packaging/systemd/public-exposure.conf.example` (TLS, allowed host and
+origin). No `--lab-mode`.
 
 **Docker.** Use the user's `clusters.json`, `secrets/`, `tokens.json` and a
 state directory exactly as in

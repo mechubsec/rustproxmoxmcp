@@ -87,6 +87,7 @@ rust-proxmoxmcp_<version>_<arch>/
   packaging/systemd/rust-proxmoxmcp.sysusers
   packaging/systemd/rust-proxmoxmcp.tmpfiles
   packaging/systemd/ssdf-evidence.conf.example
+  packaging/systemd/public-exposure.conf.example
   packaging/examples/clusters.example.json
   packaging/lxc/install.sh
 ```

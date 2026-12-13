@@ -281,7 +281,8 @@ else
     echo "     For a token that will call approve_proxmox_change_set, add --actor-type human;"
     echo "     agent and unattributed callers are refused."
 fi
-echo "  4. (Optional) Configure TLS certificates at /etc/proxmoxmcp/tls/{fullchain,privkey}.pem"
+echo "  4. (Optional) To expose beyond loopback with TLS, install a drop-in from"
+echo "     packaging/systemd/public-exposure.conf.example (the unit binds 127.0.0.1, no TLS)"
 echo "  5. Start the service: systemctl start rust-proxmoxmcp"
 echo "  6. Enable on boot: systemctl enable rust-proxmoxmcp"
 echo ""

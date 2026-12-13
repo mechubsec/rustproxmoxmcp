@@ -99,6 +99,7 @@ install -m 0644 packaging/systemd/rust-proxmoxmcp.service "$PKGROOT/packaging/sy
 install -m 0644 packaging/systemd/rust-proxmoxmcp.sysusers "$PKGROOT/packaging/systemd/rust-proxmoxmcp.sysusers"
 install -m 0644 packaging/systemd/rust-proxmoxmcp.tmpfiles "$PKGROOT/packaging/systemd/rust-proxmoxmcp.tmpfiles"
 install -m 0644 packaging/systemd/ssdf-evidence.conf.example "$PKGROOT/packaging/systemd/ssdf-evidence.conf.example"
+install -m 0644 packaging/systemd/public-exposure.conf.example "$PKGROOT/packaging/systemd/public-exposure.conf.example"
 install -m 0644 packaging/examples/clusters.example.json "$PKGROOT/packaging/examples/clusters.example.json"
 
 mkdir -p "$OUTPUT_DIR"

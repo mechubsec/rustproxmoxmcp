@@ -7,16 +7,14 @@ Wants=network-online.target
 Type=simple
 User=proxmoxmcp
 Group=proxmoxmcp
+# Safe default: loopback, plaintext, bearer tokens required. To expose it on the
+# network (allowed host/origin, TLS) install packaging/systemd/public-exposure.conf.example.
 ExecStart=/usr/local/bin/rust-proxmoxmcp \
     --clusters-file /etc/proxmoxmcp/clusters.json \
     --state-file ${STATE_DIRECTORY}/changeset-state.json \
     --tokens-file /var/lib/proxmoxmcp/tokens.json \
     --transport streamable-http \
     --host 127.0.0.1 --port 30031 \
-    --allowed-host proxmoxmcp.example.org \
-    --allowed-origin https://proxmoxmcp.example.org \
-    --tls-cert /etc/proxmoxmcp/tls/fullchain.pem \
-    --tls-key /etc/proxmoxmcp/tls/privkey.pem \
     --audit-format json \
     --audit-log-file /var/lib/proxmoxmcp/audit.jsonl \
     --audit-journald \
