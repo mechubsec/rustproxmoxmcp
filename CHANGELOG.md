@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- README: `Install with your agent` prompt and `guides/agent-install.md` (verified, user-approved install steps for an AI agent). The guide resolves the latest release tag at run time, so it carries no version to bump; it reaches a release tag only from the next release.
+
 ## [0.12.4] - 2026-11-23
 
 ### Security

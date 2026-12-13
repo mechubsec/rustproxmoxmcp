@@ -507,6 +507,21 @@ Run `rust-proxmoxmcp --help` for the complete list.
 
 ## Installation
 
+### Install with your agent
+
+Paste this into Claude Code, Codex, Hermes or another coding agent. It follows
+[guides/agent-install.md](guides/agent-install.md) from the latest release tag,
+verifies the release, and asks before it runs anything:
+
+```text
+Install rust-proxmoxmcp from https://github.com/mechubsec/rustproxmoxmcp by following guides/agent-install.md in its latest release tag. Verify the release before installing, ask me where to run it, which Proxmox VE clusters it can reach and what access it gets, and show me every command before you run it.
+```
+
+The agent never needs a secret in chat: you write the inventory and the
+Proxmox API-token secret files yourself.
+
+### Manual install
+
 See [docs/HOW-TO-SETUP-LXC.md](docs/HOW-TO-SETUP-LXC.md) for step-by-step instructions on building a rust-proxmoxmcp LXC from scratch. For Docker, see [docs/HOW-TO-SETUP-DOCKER.md](docs/HOW-TO-SETUP-DOCKER.md).
 
 ### Run with Docker
