@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-20
+
+### Changed
+
+- Dependency updates: cargo minor/patch group (#264) and the distroless base image (#263).
+
 ## [0.13.0] - 2026-12-13
 
 Built on mecmcp v0.39.0.
