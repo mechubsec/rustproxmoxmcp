@@ -10,11 +10,13 @@
 <p align="center"><strong>One Rust MCP server for many Proxmox VE clusters</strong><br>
 <em>a mechub project — sovereign network-security automation</em></p>
 
+<p align="center"><img src="https://img.shields.io/badge/status-stable-brightgreen" alt="status: stable"></p>
+
 > **Unofficial / community project.** This is an independent community project and does not claim affiliation with or endorsement by Proxmox Server Solutions GmbH. Product names and trademarks are used only to identify the systems with which the software interoperates.
 
 ---
 
-## Status: 0.11.0 — the tool surface is complete but for one gap
+## Status: 1.0.0 (stable) — the tool surface is complete but for one gap
 
 **51 callable tools**: 32 read, 18 `low`, and `apply_proxmox_change_set` as the
 single `destructive` entry point. Seven further names --- `delete_vm`,

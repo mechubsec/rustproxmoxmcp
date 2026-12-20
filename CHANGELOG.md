@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-20
+
+First stable release. Maturity moves from beta to stable. The public MCP tool
+schemas, auth scopes, and annotations are now under semantic versioning: a
+breaking change to any of them requires a major version bump.
+
+### Changed
+
+- No code or behavior changes since 0.13.1.
+
 ## [0.13.1] - 2026-12-20
 
 ### Changed

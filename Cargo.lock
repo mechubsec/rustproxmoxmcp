@@ -2240,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "rust-proxmoxmcp"
-version = "0.13.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2275,7 +2275,7 @@ dependencies = [
 
 [[package]]
 name = "rust-proxmoxmcp-core"
-version = "0.13.1"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "mecmcp-auth",
