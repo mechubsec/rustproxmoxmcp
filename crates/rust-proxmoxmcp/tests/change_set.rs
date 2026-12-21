@@ -464,10 +464,7 @@ async fn a_waiver_for_one_op_does_not_admit_destroy_guest() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_protected_guest_with_lab_mode_can_be_applied() {
-    use rust_proxmoxmcp_core::waiver::WaiverFile;
-    use std::sync::Arc;
-
+async fn a_protected_guest_with_lab_mode_and_protectedtag_can_be_applied() {
     let spec = common::TokenSpec {
         clusters: vec!["pve3".to_owned()],
         tools: vec![
@@ -509,13 +506,8 @@ async fn a_protected_guest_with_lab_mode_can_be_applied() {
         },
     ];
 
-    let h = common::TestServer::start_with_config(
-        spec,
-        routes,
-        Arc::new(WaiverFile::empty()),
-        true, // lab_mode = true
-    )
-    .await;
+    // Lab mode alone lifts no protection; this protected guest needs the opt-in.
+    let h = common::TestServer::start_with_lab_mode(spec, routes, true, true).await;
 
     // Script the task completion.
     h.script_task_completion(
@@ -1328,9 +1320,6 @@ async fn an_approved_change_set_will_not_give_up_its_preview() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_approval_is_spent_by_the_first_apply_and_cannot_destroy_twice() {
-    use rust_proxmoxmcp_core::waiver::WaiverFile;
-    use std::sync::Arc;
-
     // The approval must be spent before the destroy is issued, not after it
     // returns. mecmcp 0.22.0 makes `claim_change_set_for_apply` the only legal
     // `Approved -> Applying` transition precisely so two applies cannot both
@@ -1372,9 +1361,7 @@ async fn an_approval_is_spent_by_the_first_apply_and_cannot_destroy_twice() {
         },
     ];
 
-    let h =
-        common::TestServer::start_with_config(spec, routes, Arc::new(WaiverFile::empty()), true)
-            .await;
+    let h = common::TestServer::start_with_lab_mode(spec, routes, true, true).await;
     h.script_task_completion(
         "UPID:pve2:0000A1B2:00C3D4E5:66BC1234:vzdestroy:619:root@pam:",
         "OK",

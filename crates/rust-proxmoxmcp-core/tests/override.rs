@@ -162,7 +162,7 @@ fn an_expired_waiver_does_not_override() {
 }
 
 #[test]
-fn lab_mode_overrides_protection() {
+fn protection_override_overrides_protection() {
     let o = destructive_allowed(
         &protected(),
         &empty_waivers(),

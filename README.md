@@ -54,11 +54,15 @@ Two things worth stating plainly, because both are easy to assume wrongly:
   This reverses what earlier revisions of this section said. Before 0.23.0 the
   preview was stored with its own hash but was not part of the digest, so an
   approver committed to the action and the preview was merely rendered from it.
-- **`--lab-mode` is the *protection* override, not a blanket waiver.** It
-  supplies the override a protected guest needs, so on a lab-mode server a
-  **protected** guest is approved on creation with no second principal, while an
-  **ordinary** guest still requires one and self-approval is refused. That
-  inversion surprises people.
+- **`--lab-mode` turns off two-person approval and nothing else.** Every change
+  set (destroy, restore, rollback, snapshot delete, HA rule, firewall at all
+  scopes) is approved on creation with no second principal and records
+  `approval_waiver=lab-mode`. It lifts no protection: a protected guest is still
+  refused unless a waiver covers it or `--protectedtag` is also set.
+- **`--protectedtag` (requires `--lab-mode`, off by default) is the opt-in
+  protection override.** With it, lab mode also lets protected guests be
+  changed or destroyed without a waiver or approver; the stored preview says
+  `protection override via --protectedtag`, and startup logs a separate warning.
 
 `--waivers-file` (default `/etc/proxmoxmcp/waivers.json`, mode 0600,
 service-owned) carries time-boxed operator waivers. Both overrides originate
@@ -69,7 +73,7 @@ outside the tool call: **there is deliberately no `grant_waiver` tool and no
   waiver lets a plan against a protected guest proceed past the protection
   gate; the resulting change set still goes through the normal
   plan → approve → apply flow and still needs a distinct human approver (or
-  `--lab-mode`, which is the one path that also waives approval). The
+  `--lab-mode`, which waives approval for every change set). The
   waiver's reason and ticket are printed in the stored preview so the
   approver can see why protection was lifted before deciding whether to
   also approve.
@@ -143,7 +147,7 @@ outside the tool call: **there is deliberately no `grant_waiver` tool and no
 - **Two-stage authorization:**
   1. **Stage 1** (before the catalog call): Bearer token validation, tool and cluster scope checks.
   2. **Stage 2** (guest-addressed tools only): Guest resolution, grant evaluation (VMID range, tag, pool selectors), and fail-closed protection.
-- **Protection union:** A guest is protected if it appears in `protected_vmids` **or** carries a tag from `protected_tags`. A protected guest is refused by every destructive and service-interrupting tool unless a waiver or lab mode supplies an override. (Read tools see protected guests normally.)
+- **Protection union:** A guest is protected if it appears in `protected_vmids` **or** carries a tag from `protected_tags`. A protected guest is refused by every destructive and service-interrupting tool unless a waiver, or lab mode with `--protectedtag`, supplies an override. (Read tools see protected guests normally.)
 - **A guest-addressed tool never accepts the node from the caller.** It resolves it on every call, and again at apply, because guests migrate. Node-, storage- and task-scoped tools (`get_node_status`, `get_node_updates`, `get_storage`, `list_backups`, `list_isos`, `list_templates`, `list_tasks`, `get_task_status`, `download_iso`, `get_node_firewall_rules`, `get_node_firewall_options`) do take a `node`, because a node is what they address --- there is no guest to resolve one from. The exception that matters is `create_vm`/`create_container`: they name a *guest* but the guest does not exist yet, so the caller supplies the node, and it is the one place a guest-addressed call can reach the wrong host. `stop_task` is deliberately not in that list: it reads the node from the UPID.
 - **Catalog-driven dispatch:** Every read tool's HTTP method, path template, query flag, and type filter is declared once in `catalog.rs`.
 - **In-flight recovery:** A change set left `Applying` with a task handle is re-probed at startup, so an apply interrupted by a restart resolves rather than staying unresolved forever.
@@ -197,8 +201,8 @@ those exist only at cluster and guest scope. Firewall writes use
 `plan_firewall_change`, `approve_firewall_change` and `apply_firewall_change`.
 A firewall write without an approved change set is refused. Lab-mode and
 two-person approval follow the same rules as the other governed writes:
-`--lab-mode` approves a plan for a protected guest with no second principal,
-while an ordinary guest, and a cluster or node firewall, still require one.
+`--lab-mode` approves a firewall plan at every scope (cluster, node, guest) with
+no second principal; a protected guest additionally needs `--protectedtag`.
 
 **Pagination:** `get_vms`, `get_containers` and `list_backups` have no bound
 on cluster/node/storage size and can exceed the MCP result's 512 KiB cap on

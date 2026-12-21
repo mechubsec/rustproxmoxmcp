@@ -57,7 +57,8 @@ pub enum Override {
         /// The unix timestamp when this waiver expires.
         until_unix: u64,
     },
-    /// The server is in lab mode (single-operator workflow).
+    /// Lab mode with `--protectedtag`: the operator opted in to overriding
+    /// protection (single-operator workflow).
     LabMode,
 }
 
@@ -132,7 +133,7 @@ pub fn protection_of(
 /// This evaluates the spec §4.2 rule:
 ///
 /// ```text
-/// allowed := ¬protected ∨ waiver_matches(cluster, vmid, now, op, principal) ∨ lab_mode
+/// allowed := ¬protected ∨ waiver_matches(cluster, vmid, now, op, principal) ∨ protection_override
 /// ```
 ///
 /// When the guest is unprotected, no override is needed. When the guest is
@@ -160,7 +161,8 @@ pub struct DestructiveAttempt<'a> {
 /// - `cluster`: exact cluster name
 /// - `vmid`: exact VMID
 /// - `now_unix`: current unix timestamp
-/// - `lab_mode`: whether the server is in lab mode
+/// - `protection_override`: whether lab mode *and* `--protectedtag` are both set;
+///   lab mode alone lifts no protection
 /// - `attempt`: the operation and, when known, the calling principal
 #[must_use]
 pub fn destructive_allowed(
@@ -169,7 +171,7 @@ pub fn destructive_allowed(
     cluster: &str,
     vmid: u32,
     now_unix: u64,
-    lab_mode: bool,
+    protection_override: bool,
     attempt: DestructiveAttempt<'_>,
 ) -> Override {
     // Unprotected guests need no override.
@@ -186,8 +188,8 @@ pub fn destructive_allowed(
         };
     }
 
-    // Lab mode is the fallback.
-    if lab_mode {
+    // Lab mode with `--protectedtag` is the fallback.
+    if protection_override {
         return Override::LabMode;
     }
 
@@ -296,6 +298,34 @@ mod tests {
             panic!("expected protected");
         };
         assert_eq!(reasons.len(), 2, "reasons were {reasons:?}");
+    }
+
+    fn override_for(vmid: u32, tags: &[&str], protection_override: bool) -> Override {
+        let verdict = protection_of(&cluster(vec![]), Some(&guest(vmid, tags)), false);
+        destructive_allowed(
+            &verdict,
+            &WaiverFile::empty(),
+            "pve3",
+            vmid,
+            0,
+            protection_override,
+            DestructiveAttempt {
+                op: "destroy_guest",
+                principal: None,
+            },
+        )
+    }
+
+    #[test]
+    fn protection_override_is_the_only_way_lab_mode_lifts_protection() {
+        assert_eq!(override_for(905, &["protected"], false), Override::None);
+        assert_eq!(override_for(905, &["protected"], true), Override::LabMode);
+    }
+
+    #[test]
+    fn an_ordinary_guest_needs_no_override_either_way() {
+        assert_eq!(override_for(100, &[], false), Override::None);
+        assert_eq!(override_for(100, &[], true), Override::None);
     }
 }
 

@@ -9,7 +9,6 @@ mod common;
 use common::{TestServer, TokenSpec, call_with_token};
 use rust_proxmoxmcp_core::testing::Route;
 use serde_json::json;
-use std::sync::Arc;
 
 const SECRET: &str = "FAKE-api-token-9f8e7d6c5b4a3210";
 
@@ -264,11 +263,11 @@ async fn an_agent_cannot_approve_a_firewall_change() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn lab_mode_approves_a_protected_guest_firewall_change() {
-    let server = TestServer::start_with_config(
+async fn lab_mode_with_protectedtag_approves_a_protected_guest_firewall_change() {
+    let server = TestServer::start_with_lab_mode(
         firewall_spec(&["create_firewall_rule"]),
         guest_routes(617, true),
-        Arc::new(rust_proxmoxmcp_core::waiver::WaiverFile::empty()),
+        true,
         true,
     )
     .await;
@@ -292,7 +291,7 @@ async fn lab_mode_approves_a_protected_guest_firewall_change() {
         planned["preview"]
             .as_str()
             .unwrap_or("")
-            .contains("lab-mode"),
+            .contains("--protectedtag"),
         "{planned}"
     );
     let id = planned["change_set_id"].as_str().expect("id");
@@ -317,12 +316,12 @@ async fn lab_mode_approves_a_protected_guest_firewall_change() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn lab_mode_still_requires_a_second_principal_for_an_ordinary_guest() {
-    let server = TestServer::start_with_config(
+async fn lab_mode_approves_an_ordinary_guest_firewall_change() {
+    let server = TestServer::start_with_lab_mode(
         firewall_spec(&["create_firewall_rule"]),
         guest_routes(618, false),
-        Arc::new(rust_proxmoxmcp_core::waiver::WaiverFile::empty()),
         true,
+        false,
     )
     .await;
     let planned = call_with_token(
@@ -340,9 +339,9 @@ async fn lab_mode_still_requires_a_second_principal_for_an_ordinary_guest() {
     )
     .await
     .expect("plan");
-    assert_eq!(planned["state"], "Planned", "{planned}");
+    assert_eq!(planned["state"], "Approved", "{planned}");
     let id = planned["change_set_id"].as_str().expect("id");
-    let error = call_with_token(
+    call_with_token(
         &server,
         &server.token,
         "apply_firewall_change",
@@ -355,18 +354,17 @@ async fn lab_mode_still_requires_a_second_principal_for_an_ordinary_guest() {
         }),
     )
     .await
-    .expect_err("ordinary guest still needs approval");
-    assert!(error.to_lowercase().contains("approv"), "{error}");
-    assert!(!posted(&server));
+    .expect("lab mode waived approval, so the apply goes through");
+    assert!(posted(&server));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn lab_mode_still_requires_a_second_principal_for_a_cluster_firewall() {
-    let server = TestServer::start_with_config(
+async fn lab_mode_approves_a_cluster_firewall_change() {
+    let server = TestServer::start_with_lab_mode(
         firewall_spec(&["create_firewall_rule"]),
         empty_rules(),
-        Arc::new(rust_proxmoxmcp_core::waiver::WaiverFile::empty()),
         true,
+        false,
     )
     .await;
     let planned = call_with_token(
@@ -377,9 +375,9 @@ async fn lab_mode_still_requires_a_second_principal_for_a_cluster_firewall() {
     )
     .await
     .expect("plan");
-    assert_eq!(planned["state"], "Planned", "{planned}");
+    assert_eq!(planned["state"], "Approved", "{planned}");
     let id = planned["change_set_id"].as_str().expect("id");
-    let error = call_with_token(
+    call_with_token(
         &server,
         &server.token,
         "apply_firewall_change",
@@ -391,9 +389,8 @@ async fn lab_mode_still_requires_a_second_principal_for_a_cluster_firewall() {
         }),
     )
     .await
-    .expect_err("cluster firewall still needs approval");
-    assert!(error.to_lowercase().contains("approv"), "{error}");
-    assert!(!posted(&server));
+    .expect("lab mode waived approval, so the apply goes through");
+    assert!(posted(&server));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -113,7 +113,9 @@ pub fn render_preview(input: &PreviewInput<'_>) -> String {
                 format!("  waiver     {}", reason)
             }
         }
-        Override::LabMode => "  waiver     lab-mode".to_owned(),
+        Override::LabMode => {
+            "  waiver     lab-mode (protection override via --protectedtag)".to_owned()
+        }
     };
     lines.push(waiver_line);
 
