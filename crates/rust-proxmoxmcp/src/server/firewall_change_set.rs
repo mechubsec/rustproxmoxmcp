@@ -185,8 +185,6 @@ pub(crate) struct PreparedFirewallPlan {
     pub owner: String,
     /// Planner token's bound IdP identity, if any.
     pub owner_subject: Option<mecmcp_changeset::OwnerSubject>,
-    /// Whether lab mode should approve this plan without a second principal.
-    pub waive_for_lab_mode: bool,
 }
 
 /// Refusal for an IPSet entry whose address cannot be one path segment.
@@ -433,7 +431,9 @@ pub(crate) fn firewall_protection_lines(
             Some(ticket) => format!("  waiver     {ticket} — {reason}"),
             None => format!("  waiver     {reason}"),
         },
-        Override::LabMode => "  waiver     lab-mode".to_owned(),
+        Override::LabMode => {
+            "  waiver     lab-mode (protection override via --protectedtag)".to_owned()
+        }
     };
     (protected_line, waiver_line)
 }

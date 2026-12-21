@@ -292,6 +292,60 @@ impl TestServer {
         direct_commit: mecmcp_audit::DirectCommitPolicy,
         actions: Vec<ProxmoxAction>,
     ) -> Self {
+        Self::start_with_lab_flags(
+            spec,
+            routes,
+            waivers,
+            lab_mode,
+            false,
+            state_path,
+            limits,
+            direct_commit,
+            actions,
+        )
+        .await
+    }
+
+    /// Start with every tier and the default limits, taking lab mode and
+    /// `--protectedtag` as the real CLI would.
+    pub async fn start_with_lab_mode(
+        spec: TokenSpec,
+        routes: Vec<Route>,
+        lab_mode: bool,
+        protectedtag: bool,
+    ) -> Self {
+        Self::start_with_lab_flags(
+            spec,
+            routes,
+            Arc::new(rust_proxmoxmcp_core::waiver::WaiverFile::empty()),
+            lab_mode,
+            protectedtag,
+            None,
+            LimitsConfig::default(),
+            mecmcp_audit::DirectCommitPolicy::new(false),
+            vec![
+                ProxmoxAction::Read,
+                ProxmoxAction::Low,
+                ProxmoxAction::Destructive,
+            ],
+        )
+        .await
+    }
+
+    /// As [`Self::start_with_full_config`], with `--protectedtag` also
+    /// caller-supplied (it requires `lab_mode`, as on the real CLI).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_with_lab_flags(
+        spec: TokenSpec,
+        routes: Vec<Route>,
+        waivers: Arc<rust_proxmoxmcp_core::waiver::WaiverFile>,
+        lab_mode: bool,
+        protectedtag: bool,
+        state_path: Option<std::path::PathBuf>,
+        limits: LimitsConfig,
+        direct_commit: mecmcp_audit::DirectCommitPolicy,
+        actions: Vec<ProxmoxAction>,
+    ) -> Self {
         // Install crypto provider once for the test binary.
         ensure_crypto_provider();
 
@@ -524,6 +578,7 @@ impl TestServer {
             Arc::clone(&index),
             waivers,
             lab_mode,
+            protectedtag,
             None,
             direct_commit,
             state_path.as_deref(),

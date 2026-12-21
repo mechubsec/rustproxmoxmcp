@@ -537,6 +537,17 @@ async fn main() -> Result<()> {
         .as_ref()
         .map(mecmcp_audit::EvidenceService::recorder);
 
+    // Lab mode waives two-person approval and nothing else. `--protectedtag`
+    // (which clap only accepts alongside `--lab-mode`) also lifts protection.
+    args.lab.warn_if_enabled("rust-proxmoxmcp");
+    if args.protectedtag {
+        tracing::warn!(
+            target: "audit",
+            "lab mode will override guest protection: protected guests can be changed or \
+             destroyed without approval. Do not run this against production devices."
+        );
+    }
+
     // Direct-commit tools (the interrupting lifecycle verbs, `stop_task`,
     // `update_container_resources`, `clone_vm`, `create_vm`,
     // `create_container`, `resize_disk`, and `create_backup`) mutate a guest
@@ -568,7 +579,8 @@ async fn main() -> Result<()> {
                 clients,
                 index,
                 waivers,
-                args.lab_mode,
+                args.lab.lab_mode,
+                args.protectedtag,
                 recorder,
                 direct_commit,
                 args.state_file.clone(),
@@ -658,7 +670,8 @@ async fn main() -> Result<()> {
                 shutdown,
                 shutdown_timeout,
                 waivers,
-                args.lab_mode,
+                args.lab.lab_mode,
+                args.protectedtag,
                 recorder,
                 direct_commit,
                 args.state_file.clone(),
@@ -834,6 +847,7 @@ async fn serve_stdio(
     index: Arc<GuestIndex>,
     waivers: Arc<rust_proxmoxmcp_core::waiver::WaiverFile>,
     lab_mode: bool,
+    protectedtag: bool,
     evidence: Option<Arc<mecmcp_audit::recorder::EvidenceRecorder>>,
     direct_commit: mecmcp_audit::DirectCommitPolicy,
     state_file: Option<PathBuf>,
@@ -845,6 +859,7 @@ async fn serve_stdio(
         index,
         waivers,
         lab_mode,
+        protectedtag,
         evidence,
         direct_commit,
         state_file.as_deref(),
@@ -866,15 +881,6 @@ async fn serve_stdio(
         );
     }
     handler.recover_in_flight().await;
-
-    if lab_mode {
-        tracing::warn!(
-            target: "audit",
-            "lab mode enabled: change sets for protected guests are approved on creation \
-             with no second principal. Records carry approval_waiver=lab-mode. \
-             Do not run this against production devices."
-        );
-    }
 
     let service = handler
         .serve((tokio::io::stdin(), tokio::io::stdout()))
@@ -1017,6 +1023,7 @@ async fn serve_http(
     shutdown_timeout: Duration,
     waivers: Arc<rust_proxmoxmcp_core::waiver::WaiverFile>,
     lab_mode: bool,
+    protectedtag: bool,
     evidence: Option<Arc<mecmcp_audit::recorder::EvidenceRecorder>>,
     direct_commit: mecmcp_audit::DirectCommitPolicy,
     state_file: Option<PathBuf>,
@@ -1030,6 +1037,7 @@ async fn serve_http(
         index,
         waivers,
         lab_mode,
+        protectedtag,
         evidence,
         direct_commit,
         state_file.as_deref(),
@@ -1051,15 +1059,6 @@ async fn serve_http(
         );
     }
     handler.recover_in_flight().await;
-
-    if lab_mode {
-        tracing::warn!(
-            target: "audit",
-            "lab mode enabled: change sets for protected guests are approved on creation \
-             with no second principal. Records carry approval_waiver=lab-mode. \
-             Do not run this against production devices."
-        );
-    }
 
     let plan = build_http_router(
         handler,

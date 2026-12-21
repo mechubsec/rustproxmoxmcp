@@ -284,7 +284,9 @@ fn render_destructive_preview(
                 format!("  waiver     {reason}")
             }
         }
-        Override::LabMode => "  waiver     lab-mode".to_owned(),
+        Override::LabMode => {
+            "  waiver     lab-mode (protection override via --protectedtag)".to_owned()
+        }
     };
 
     format!("{body}\n{protected_line}\n{waiver_line}")
@@ -1721,7 +1723,9 @@ pub struct ProxmoxServer {
     /// execution has to come from here.
     evidence: Option<Arc<mecmcp_audit::recorder::EvidenceRecorder>>,
     waivers: Arc<rust_proxmoxmcp_core::waiver::WaiverFile>,
-    lab_mode: bool,
+    /// Lab mode *and* `--protectedtag`: only then may `Override::LabMode` lift
+    /// guest protection. Lab mode alone waives approval, never protection.
+    protection_override: bool,
     /// Whether direct-commit tools (the interrupting lifecycle verbs,
     /// `clone_vm`, `create_vm`, `create_container`, `resize_disk`, and
     /// `create_backup`) may run without change-set approval. Set via
@@ -1750,7 +1754,7 @@ impl ProxmoxServer {
         index: Arc<GuestIndex>,
         coordinator: Arc<mecmcp_changeset::ChangesetCoordinator>,
         waivers: Arc<rust_proxmoxmcp_core::waiver::WaiverFile>,
-        lab_mode: bool,
+        protection_override: bool,
         evidence: Option<Arc<mecmcp_audit::recorder::EvidenceRecorder>>,
         direct_commit: mecmcp_audit::DirectCommitPolicy,
     ) -> Self {
@@ -1761,7 +1765,7 @@ impl ProxmoxServer {
             coordinator,
             evidence,
             waivers,
-            lab_mode,
+            protection_override,
             direct_commit,
             tool_router: Self::proxmox_tool_router(),
         }
@@ -1779,6 +1783,7 @@ impl ProxmoxServer {
         index: Arc<GuestIndex>,
         waivers: Arc<rust_proxmoxmcp_core::waiver::WaiverFile>,
         lab_mode: bool,
+        protectedtag: bool,
         evidence: Option<Arc<mecmcp_audit::recorder::EvidenceRecorder>>,
         direct_commit: mecmcp_audit::DirectCommitPolicy,
         state_file: Option<&std::path::Path>,
@@ -1796,7 +1801,7 @@ impl ProxmoxServer {
             index,
             coordinator,
             waivers,
-            lab_mode,
+            lab_mode && protectedtag,
             evidence,
             direct_commit,
         ))
@@ -1942,7 +1947,7 @@ impl ProxmoxServer {
                         cluster,
                         vmid,
                         now_unix,
-                        self.lab_mode,
+                        self.protection_override,
                         DestructiveAttempt {
                             op: &format!("ha_rule_{}", action.op),
                             principal: caller.map(|ctx| ctx.token_name.as_str()),
@@ -2976,7 +2981,7 @@ impl ProxmoxServer {
                     cluster,
                     owner_vmid,
                     now_unix,
-                    self.lab_mode,
+                    self.protection_override,
                     DestructiveAttempt {
                         op: "restore_new_vmid",
                         principal,
@@ -3262,7 +3267,7 @@ impl ProxmoxServer {
             &args.cluster,
             args.vmid,
             now_unix,
-            self.lab_mode,
+            self.protection_override,
             DestructiveAttempt {
                 op: tool,
                 principal: caller.as_ref().map(|ctx| ctx.token_name.as_str()),
@@ -3368,7 +3373,7 @@ impl ProxmoxServer {
             &args.cluster,
             args.vmid,
             now_unix,
-            self.lab_mode,
+            self.protection_override,
             DestructiveAttempt {
                 op: tool,
                 principal: caller.as_ref().map(|ctx| ctx.token_name.as_str()),
@@ -5049,7 +5054,7 @@ impl ProxmoxServer {
             &args.cluster,
             args.vmid,
             now_unix,
-            self.lab_mode,
+            self.protection_override,
             DestructiveAttempt {
                 op: &args.op,
                 principal: caller.as_ref().map(|ctx| ctx.token_name.as_str()),
@@ -5354,23 +5359,9 @@ impl ProxmoxServer {
             ));
         }
 
-        // Apply override.
-        //
-        // A matching operator waiver lifts *protection* -- the same
-        // `Override::Waiver` already let this plan past the per-guest
-        // protection gate in the `authorize` call above -- but it is not a
-        // second principal's decision, so it must not move the change set to
-        // `Approved`. The record stays `Planned`: a distinct human still has
-        // to call `approve_proxmox_change_set`. `authorize_ha_rule_guests`
-        // holds the same line for HA rule changes, and its doc comment says
-        // it plainly: an override there "never waives the change set's
-        // second-principal approval; it only lets the guest check pass".
-        //
-        // Earlier this called `coordinator.waive_approval_operator`, which
-        // sets the record `Approved` outright -- collapsing two-person
-        // control for any caller holding the destructive tier and a waiver,
-        // agent tokens included, contrary to this PR's stated intent.
-        let output = match override_ {
+        // An operator waiver or `--protectedtag` lifts *protection* only; the
+        // change set's approval is waived below, and only in lab mode.
+        match override_ {
             Override::Waiver {
                 reason,
                 ticket,
@@ -5383,24 +5374,22 @@ impl ProxmoxServer {
                     %reason,
                     ticket = ticket.as_deref().unwrap_or(""),
                     until_unix,
-                    "an operator waiver lifted protection for this plan; a distinct human \
-                     approval is still required before it may be applied"
+                    "an operator waiver lifted protection for this plan"
                 );
-                output
             }
-            Override::LabMode => match coordinator
-                .waive_approval(
-                    output.change_set_id.clone(),
-                    device.clone(),
-                    owner.clone(),
-                    output.digest.clone(),
-                )
-                .await
-            {
-                Ok(waived) => waived,
-                Err(error) => return tool_error(format!("lab-mode: {error}")),
-            },
-            Override::None => output,
+            Override::LabMode => {
+                tracing::warn!(
+                    target: "audit",
+                    event = "protection_overridden",
+                    change_set = %output.change_set_id,
+                    "lab mode with --protectedtag overrode guest protection for this plan"
+                );
+            }
+            Override::None => {}
+        }
+        let output = match self.waive_if_lab_mode(output, &device, &owner).await {
+            Ok(output) => output,
+            Err(error) => return tool_error(error),
         };
 
         let response = ChangeSetResponse {
@@ -5642,7 +5631,7 @@ impl ProxmoxServer {
                 &args.cluster,
                 args.vmid,
                 now_unix,
-                self.lab_mode,
+                self.protection_override,
                 DestructiveAttempt {
                     op: &action.op,
                     principal: Some(record.owner.as_str()),
@@ -5927,7 +5916,7 @@ impl ProxmoxServer {
             &args.cluster,
             args.vmid,
             now_unix,
-            self.lab_mode,
+            self.protection_override,
             DestructiveAttempt {
                 op: op_for_override,
                 principal: caller.as_ref().map(|ctx| ctx.token_name.as_str()),
@@ -6554,9 +6543,9 @@ impl ProxmoxServer {
 
         let output = match coordinator
             .create_change_set(
-                device,
+                device.clone(),
                 vec![action],
-                owner,
+                owner.clone(),
                 expected_fingerprint.clone(),
                 policy_signature.to_owned(),
                 change_set::owner_subject(caller.as_ref()),
@@ -6603,6 +6592,11 @@ impl ProxmoxServer {
                  it. Plan the operation again."
             ));
         }
+
+        let output = match self.waive_if_lab_mode(output, &device, &owner).await {
+            Ok(output) => output,
+            Err(error) => return tool_error(error),
+        };
 
         let response = ChangeSetResponse {
             change_set_id: output.change_set_id,
@@ -7227,9 +7221,9 @@ impl ProxmoxServer {
 
         let output = match coordinator
             .create_change_set(
-                device,
+                device.clone(),
                 vec![action],
-                owner,
+                owner.clone(),
                 expected_fingerprint.clone(),
                 policy_signature.to_owned(),
                 change_set::owner_subject(caller.as_ref()),
@@ -7276,6 +7270,11 @@ impl ProxmoxServer {
                  it. Plan the operation again."
             ));
         }
+
+        let output = match self.waive_if_lab_mode(output, &device, &owner).await {
+            Ok(output) => output,
+            Err(error) => return tool_error(error),
+        };
 
         let response = ChangeSetResponse {
             change_set_id: output.change_set_id,
@@ -8018,7 +8017,7 @@ impl ProxmoxServer {
             cluster,
             vmid,
             now_unix,
-            self.lab_mode,
+            self.protection_override,
             DestructiveAttempt {
                 op: waiver_op,
                 principal: waiver_principal,
@@ -8208,8 +8207,27 @@ impl ProxmoxServer {
             device,
             owner,
             owner_subject,
-            waive_for_lab_mode: matches!(override_, Override::LabMode),
         })
+    }
+
+    /// Approve a freshly planned change set as a lab-mode waiver when lab mode
+    /// is on; otherwise leave it `Planned`. Call exactly once at the end of each
+    /// plan path, after the preview is stored.
+    async fn waive_if_lab_mode(
+        &self,
+        output: mecmcp_changeset::ChangeSetOutput,
+        device: &str,
+        owner: &str,
+    ) -> Result<mecmcp_changeset::ChangeSetOutput, String> {
+        self.coordinator
+            .waive_if_lab_mode(
+                output.change_set_id,
+                device.to_owned(),
+                owner.to_owned(),
+                output.digest,
+            )
+            .await
+            .map_err(|error| format!("lab-mode: {error}"))
     }
 
     async fn record_firewall_plan(
@@ -8266,21 +8284,12 @@ impl ProxmoxServer {
                  it. Plan the operation again."
             ))));
         }
-        let output = if prepared.waive_for_lab_mode {
-            match coordinator
-                .waive_approval(
-                    output.change_set_id.clone(),
-                    prepared.device.clone(),
-                    prepared.owner.clone(),
-                    output.digest.clone(),
-                )
-                .await
-            {
-                Ok(waived) => waived,
-                Err(error) => return Err(Box::new(tool_error(format!("lab-mode: {error}")))),
-            }
-        } else {
-            output
+        let output = match self
+            .waive_if_lab_mode(output, &prepared.device, &prepared.owner)
+            .await
+        {
+            Ok(output) => output,
+            Err(error) => return Err(Box::new(tool_error(error))),
         };
         Ok(ChangeSetResponse {
             change_set_id: output.change_set_id,
@@ -8901,6 +8910,7 @@ mod tests {
             Arc::new(clients),
             index,
             waivers,
+            false,
             false,
             None,
             direct_commit,

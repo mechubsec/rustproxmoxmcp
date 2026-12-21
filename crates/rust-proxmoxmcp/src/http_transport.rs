@@ -290,6 +290,7 @@ mod tests {
             index,
             waivers,
             false,
+            false,
             None,
             mecmcp_audit::DirectCommitPolicy::new(false),
             None,

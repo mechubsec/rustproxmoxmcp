@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`--lab-mode` now turns off two-person approval and nothing else (#267).**
+  Every plan path (destroy, restore-to-new-vmid, HA rule, firewall at cluster,
+  node and guest scope) calls the shared `waive_if_lab_mode`, so ordinary
+  guests are waived too. It no longer overrides guest protection.
+  Takes the shared `LabModeArgs` and `waive_if_lab_mode` from mecmcp 0.39.1+.
+
+### Added
+
+- **`--protectedtag`** (requires `--lab-mode`, off by default): the explicit
+  opt-in for lab mode to also override guest protection. Logs a separate
+  startup warning and marks the preview `protection override via --protectedtag`.
+
+### Migration
+
+- Lab-mode deployments that relied on the protection override must add
+  `--protectedtag`. Without it, protected guests are now refused in lab mode.
+
 ## [1.0.0] - 2026-12-20
 
 First stable release. Maturity moves from beta to stable. The public MCP tool

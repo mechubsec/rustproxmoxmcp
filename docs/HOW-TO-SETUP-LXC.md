@@ -9,14 +9,13 @@ Two rigs are normally built as a pair, because they test different things:
 
 | mode | approvals | use it for |
 |---|---|---|
-| **lab mode** (`--lab-mode`) | waived on creation for protected guests only; ordinary guests still require a second principal | lab work on protected guests, single-operator change sets |
+| **lab mode** (`--lab-mode`) | waived on creation for every change set; protection is not lifted unless `--protectedtag` is also set | single-operator lab work |
 | **two-person** (no flag) | a second principal must approve before apply, for all guests | anything that must prove the approval gate holds |
 
-Never point a lab-mode server at production clusters. `--lab-mode` is the
-*protection* override, not a blanket waiver: on a lab-mode server a
-**protected** guest is approved on creation with no second principal, while an
-**ordinary** guest still requires one and self-approval is refused. That
-inversion surprises people.
+Never point a lab-mode server at production clusters. `--lab-mode` turns off
+two-person approval and nothing else: every change set is approved on creation
+with no second principal, but a protected guest is still refused. Add
+`--protectedtag` (requires `--lab-mode`) to also override guest protection.
 
 ## 0. Before you start
 

@@ -47,15 +47,24 @@ pub struct ProxmoxCli {
     #[arg(long, default_value_os_t = default_clusters_file())]
     pub clusters_file: PathBuf,
 
-    /// Run without two-person control for destructive operations.
+    /// Run without two-person approval; lifts no other guard.
     ///
-    /// For a single-operator lab. No approver is invented: a waived change set
-    /// records `approver: null` with a lab-mode waiver, so it stays
-    /// distinguishable from one a second person reviewed.
+    /// For a single-operator lab. Every change set is approved on creation as a
+    /// lab-mode waiver with `approver: null`, so it stays distinguishable from
+    /// one a second person reviewed. Guest protection still applies; add
+    /// `--protectedtag` to override it too.
     ///
     /// Spelled identically on every mecmcp server.
-    #[arg(long = "lab-mode")]
-    pub lab_mode: bool,
+    #[command(flatten)]
+    pub lab: mecmcp_runtime::cli::LabModeArgs,
+
+    /// Opt-in: lab mode also overrides guest protection.
+    ///
+    /// Requires `--lab-mode`. With it, protected guests (`protected_vmids` or
+    /// `protected_tags`) can be changed or destroyed without a waiver or an
+    /// approver. Without it, lab mode never touches protection.
+    #[arg(long = "protectedtag", requires = "lab_mode")]
+    pub protectedtag: bool,
 
     /// Allow direct-commit tools that mutate a guest in one call with no
     /// change-set approval.
@@ -348,7 +357,7 @@ mod tests {
     fn lab_mode_flag_is_observable_when_passed() {
         let cli = ProxmoxCli::parse_from(["rust-proxmoxmcp", "--lab-mode"]);
         assert!(
-            cli.lab_mode,
+            cli.lab.lab_mode,
             "a flag that parses but never converts is the defect that took a sibling server down"
         );
     }
@@ -356,7 +365,16 @@ mod tests {
     #[test]
     fn lab_mode_defaults_to_false() {
         let cli = ProxmoxCli::parse_from(["rust-proxmoxmcp"]);
-        assert!(!cli.lab_mode, "the default must be false");
+        assert!(!cli.lab.lab_mode, "the default must be false");
+        assert!(!cli.protectedtag, "protectedtag must be off by default");
+    }
+
+    #[test]
+    fn protectedtag_requires_lab_mode() {
+        let alone = ProxmoxCli::try_parse_from(["rust-proxmoxmcp", "--protectedtag"]);
+        assert!(alone.is_err(), "--protectedtag alone must be refused");
+        let both = ProxmoxCli::parse_from(["rust-proxmoxmcp", "--lab-mode", "--protectedtag"]);
+        assert!(both.lab.lab_mode && both.protectedtag);
     }
 
     #[test]
