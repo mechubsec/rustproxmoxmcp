@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
 ### Changed
 
 - **`--lab-mode` now turns off two-person approval and nothing else (#267).**
   Every plan path (destroy, restore-to-new-vmid, HA rule, firewall at cluster,
   node and guest scope) calls the shared `waive_if_lab_mode`, so ordinary
   guests are waived too. It no longer overrides guest protection.
-  Takes the shared `LabModeArgs` and `waive_if_lab_mode` from mecmcp 0.39.1+.
+  Takes the shared `LabModeArgs` and `waive_if_lab_mode` from mecmcp 0.40.0.
 
 ### Added
 
