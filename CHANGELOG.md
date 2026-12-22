@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-22
+
 ### Fixed
 
 - **A SIGHUP now applies new protection pins and tags (#275).** The reload
