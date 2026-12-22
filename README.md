@@ -16,7 +16,7 @@
 
 ---
 
-## Status: 1.1.1 (stable) — the tool surface is complete but for one gap
+## Status: 1.1.2 (stable) — the tool surface is complete but for one gap
 
 **51 callable tools**: 32 read, 18 `low`, and `apply_proxmox_change_set` as the
 single `destructive` entry point. Seven further names --- `delete_vm`,
