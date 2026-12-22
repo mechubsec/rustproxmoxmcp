@@ -741,3 +741,42 @@ async fn a_rule_field_outside_the_allowlist_is_refused_before_any_request() {
         server.requests()
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reordered_ruleset_read_does_not_refuse_apply() {
+    // Proxmox returns object keys in a different order on every read (#271).
+    let server = TestServer::start_with_routes(
+        firewall_spec(&["create_firewall_rule"]),
+        vec![rules_route(
+            br#"{"data":[{"pos":0,"type":"in","action":"DROP","digest":"abc"}]}"#,
+        )],
+    )
+    .await;
+    let planned = call_with_token(
+        &server,
+        &server.token,
+        "plan_firewall_change",
+        plan_args("rule"),
+    )
+    .await
+    .expect("plan");
+    let id = planned["change_set_id"].as_str().expect("id").to_owned();
+    approve_firewall(&server, &id, "rule").await;
+    server.replace_route(rules_route(
+        br#"{"data":[{"digest":"abc","action":"DROP","type":"in","pos":0}]}"#,
+    ));
+    call_with_token(
+        &server,
+        &server.token,
+        "apply_firewall_change",
+        json!({
+            "change_set_id": id,
+            "cluster": "pve3",
+            "scope": "cluster",
+            "object": "rule"
+        }),
+    )
+    .await
+    .expect("apply must not see key order as drift");
+    assert!(posted(&server));
+}
