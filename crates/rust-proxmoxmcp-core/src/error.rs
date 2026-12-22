@@ -31,7 +31,9 @@ pub enum ProxmoxError {
     ///
     /// Carries no body: a 401 body has been observed to echo the presented
     /// credential back, and this error is rendered into logs and MCP results.
-    #[error("proxmox api rejected the configured credentials")]
+    #[error(
+        "proxmox api rejected the configured credentials (401 or 403: the token may be invalid, or it may lack the privilege this call needs)"
+    )]
     Unauthorized,
     /// The caller's token does not permit this.
     ///

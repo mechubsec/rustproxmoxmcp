@@ -6,6 +6,32 @@
 
 use sha2::{Digest, Sha256};
 
+/// Returns `value` with every object's keys sorted, recursively.
+///
+/// serde_json's `preserve_order` feature is on in this build, and Proxmox
+/// returns object keys in a different order on every read. Any fingerprint
+/// that hashes a Proxmox-sourced `serde_json::Value` must hash this form.
+/// Array order is kept: it is meaningful (rule position).
+#[must_use]
+pub fn canonical_json(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut entries: Vec<_> = map.iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(b.0));
+            serde_json::Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(key, inner)| (key.clone(), canonical_json(inner)))
+                    .collect(),
+            )
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(canonical_json).collect())
+        }
+        other => other.clone(),
+    }
+}
+
 /// Proxmox guest state snapshot for fingerprinting.
 ///
 /// This captures the identity and configuration state of a Proxmox guest at a
@@ -117,6 +143,7 @@ pub fn ha_rule_fingerprint(
     rule: &str,
     existing: Option<&serde_json::Value>,
 ) -> String {
+    let existing = existing.map(canonical_json);
     let tuple = (cluster, rule, existing);
     let bytes =
         serde_json::to_vec(&tuple).expect("tuple serialization cannot fail with these types");
@@ -165,6 +192,7 @@ pub struct FirewallFingerprint<'a> {
 /// Returns `sha256:<lowercase hex>`, matching [`fingerprint`].
 #[must_use]
 pub fn firewall_fingerprint(parts: &FirewallFingerprint<'_>) -> String {
+    let body = parts.body.map(canonical_json);
     let tuple = (
         parts.cluster,
         parts.scope,
@@ -173,7 +201,7 @@ pub fn firewall_fingerprint(parts: &FirewallFingerprint<'_>) -> String {
         parts.vmid,
         parts.guest_kind,
         parts.name,
-        parts.body,
+        body,
     );
     let bytes =
         serde_json::to_vec(&tuple).expect("tuple serialization cannot fail with these types");

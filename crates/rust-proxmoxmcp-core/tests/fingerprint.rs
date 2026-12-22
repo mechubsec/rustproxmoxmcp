@@ -89,3 +89,37 @@ fn field_values_cannot_shift_a_boundary() {
         "a separator inside a value must not produce a colliding fingerprint"
     );
 }
+
+#[test]
+fn json_key_order_does_not_change_firewall_or_ha_fingerprints() {
+    use rust_proxmoxmcp_core::fingerprint::{
+        FirewallFingerprint, firewall_fingerprint, ha_rule_fingerprint,
+    };
+    let one: serde_json::Value =
+        serde_json::from_str(r#"[{"a":1,"b":{"x":1,"y":[{"p":1,"q":2}]}}]"#).expect("valid json");
+    let two: serde_json::Value =
+        serde_json::from_str(r#"[{"b":{"y":[{"q":2,"p":1}],"x":1},"a":1}]"#).expect("valid json");
+    let fw = |body| {
+        firewall_fingerprint(&FirewallFingerprint {
+            cluster: "c",
+            scope: "guest",
+            object: "rule",
+            node: Some("n"),
+            vmid: Some(1),
+            guest_kind: Some("lxc"),
+            name: None,
+            body: Some(body),
+        })
+    };
+    assert_eq!(fw(&one), fw(&two));
+    assert_eq!(
+        ha_rule_fingerprint("c", "r", Some(&one)),
+        ha_rule_fingerprint("c", "r", Some(&two))
+    );
+    // Array order is still significant.
+    let swapped: serde_json::Value =
+        serde_json::from_str(r#"[{"a":1},{"b":2}]"#).expect("valid json");
+    let swapped2: serde_json::Value =
+        serde_json::from_str(r#"[{"b":2},{"a":1}]"#).expect("valid json");
+    assert_ne!(fw(&swapped), fw(&swapped2));
+}

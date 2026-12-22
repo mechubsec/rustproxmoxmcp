@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Firewall and HA-rule fingerprints no longer depend on JSON key order
+  (#271).** Proxmox returns object keys in a different order on every read and
+  serde_json keeps that order here, so any non-empty firewall ruleset
+  fingerprinted differently at plan and apply, and apply always failed
+  `fingerprint changed`. `firewall_fingerprint` and `ha_rule_fingerprint` now
+  hash a key-sorted copy of the body (`fingerprint::canonical_json`). The guest
+  and restore-target fingerprints were unaffected.
+- **README (#272):** the `pveum role add ProxmoxMcp` command now includes
+  `VM.Config.Network`, which guest firewall apply needs.
+- The Proxmox 401/403 error text now says it can be a missing privilege, not
+  only a bad token.
+
 ## [1.1.0] - 2026-12-20
 
 ### Changed
