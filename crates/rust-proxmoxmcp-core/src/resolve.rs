@@ -235,7 +235,7 @@ impl GuestIndex {
             )));
         }
 
-        let protection = protection_of(client.cluster(), Some(&guest), false);
+        let protection = protection_of(&client.cluster(), Some(&guest), false);
 
         // Protection holds back anything that would disrupt the guest, which is
         // a wider set than the destructive tier. `interrupts` carries the

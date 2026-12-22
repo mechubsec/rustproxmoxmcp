@@ -1940,7 +1940,7 @@ impl ProxmoxServer {
         for vmid in vmids {
             match self.index.resolve(client, cluster, vmid).await {
                 Ok(guest) => {
-                    let protection = protection_of(client.cluster(), Some(&guest), false);
+                    let protection = protection_of(&client.cluster(), Some(&guest), false);
                     let override_ = destructive_allowed(
                         &protection,
                         &self.waivers,
@@ -1981,7 +1981,7 @@ impl ProxmoxServer {
                             rust_proxmoxmcp_core::ProxmoxError::guest_out_of_scope(cluster)
                         ))));
                     }
-                    if !creation_allowed(client.cluster(), vmid) {
+                    if !creation_allowed(&client.cluster(), vmid) {
                         return Err(Box::new(tool_error(format!(
                             "HA rule names vmid {vmid}, a protected pin on cluster {cluster}"
                         ))));
@@ -2974,7 +2974,7 @@ impl ProxmoxServer {
                     .duration_since(std::time::UNIX_EPOCH)
                     .expect("time")
                     .as_secs();
-                let protection = protection_of(client.cluster(), Some(&owner_guest), false);
+                let protection = protection_of(&client.cluster(), Some(&owner_guest), false);
                 let override_ = destructive_allowed(
                     &protection,
                     &self.waivers,
@@ -3063,7 +3063,7 @@ impl ProxmoxServer {
 
         // A pinned VMID is pinned because something important is expected to
         // live there. Letting a create claim it strands the real guest.
-        if !creation_allowed(client.cluster(), vmid) {
+        if !creation_allowed(&client.cluster(), vmid) {
             return Err(Box::new(tool_error(format!(
                 "vmid {vmid} is a protected pin on cluster {cluster} and must not be created"
             ))));
@@ -3255,7 +3255,7 @@ impl ProxmoxServer {
                 Ok(guest) => (Some(guest), false),
                 Err(_) => (None, true),
             };
-        let protection = protection_of(client.cluster(), resolved.as_ref(), resolution_failed);
+        let protection = protection_of(&client.cluster(), resolved.as_ref(), resolution_failed);
 
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -3357,7 +3357,7 @@ impl ProxmoxServer {
                 Ok(guest) => (Some(guest), false),
                 Err(_) => (None, true),
             };
-        let protection = protection_of(client.cluster(), resolved.as_ref(), resolution_failed);
+        let protection = protection_of(&client.cluster(), resolved.as_ref(), resolution_failed);
 
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -4331,7 +4331,7 @@ impl ProxmoxServer {
         // expected to live there; letting a clone claim it means the real guest
         // has nowhere to go and the next delete against that number protects
         // the wrong thing.
-        if !creation_allowed(client.cluster(), args.newid) {
+        if !creation_allowed(&client.cluster(), args.newid) {
             return tool_error(format!(
                 "vmid {} is a protected pin in cluster {}; a clone may not claim it",
                 args.newid, args.cluster
@@ -5041,7 +5041,7 @@ impl ProxmoxServer {
                 Ok(guest) => (Some(guest), false),
                 Err(_) => (None, true),
             };
-        let protection = protection_of(client.cluster(), resolved.as_ref(), resolution_failed);
+        let protection = protection_of(&client.cluster(), resolved.as_ref(), resolution_failed);
 
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -5615,7 +5615,7 @@ impl ProxmoxServer {
                     Ok(guest) => (Some(guest), false),
                     Err(_) => (None, true),
                 };
-            let protection = protection_of(client.cluster(), resolved.as_ref(), resolution_failed);
+            let protection = protection_of(&client.cluster(), resolved.as_ref(), resolution_failed);
             let now_unix = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .expect("time")
@@ -5711,7 +5711,7 @@ impl ProxmoxServer {
                     action.target_vmid
                 ));
             }
-            if !creation_allowed(client.cluster(), action.target_vmid) {
+            if !creation_allowed(&client.cluster(), action.target_vmid) {
                 return tool_error(format!(
                     "vmid {} is a protected pin on cluster {} and must not receive a restore",
                     action.target_vmid, args.cluster
@@ -5880,7 +5880,7 @@ impl ProxmoxServer {
                 Ok(guest) => (Some(guest), false),
                 Err(_) => (None, true),
             };
-        let protection = protection_of(client.cluster(), resolved.as_ref(), resolution_failed);
+        let protection = protection_of(&client.cluster(), resolved.as_ref(), resolution_failed);
 
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -7170,7 +7170,7 @@ impl ProxmoxServer {
             ));
         }
 
-        if !creation_allowed(client.cluster(), action.target_vmid) {
+        if !creation_allowed(&client.cluster(), action.target_vmid) {
             return tool_error(format!(
                 "vmid {} is a protected pin on cluster {} and must not receive a restore",
                 action.target_vmid, args.cluster
@@ -7397,7 +7397,7 @@ impl ProxmoxServer {
             ));
         }
 
-        if !creation_allowed(client.cluster(), action.target_vmid) {
+        if !creation_allowed(&client.cluster(), action.target_vmid) {
             return tool_error(format!(
                 "vmid {} is a protected pin on cluster {} and must not receive a restore",
                 action.target_vmid, args.cluster
@@ -8006,7 +8006,7 @@ impl ProxmoxServer {
             Ok(guest) => (Some(guest), false),
             Err(_) => (None, true),
         };
-        let protection = protection_of(client.cluster(), resolved.as_ref(), resolution_failed);
+        let protection = protection_of(&client.cluster(), resolved.as_ref(), resolution_failed);
         let now_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("time")
