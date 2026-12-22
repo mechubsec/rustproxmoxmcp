@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A SIGHUP now applies new protection pins and tags (#275).** The reload
+  re-read `clusters.json`, but protection read each cluster client's startup
+  copy, so a guest added to `protected_vmids` (or a new `protected_tags` entry)
+  stayed stoppable until a restart. The reload now pushes the protection fields
+  into the clients (`ProxmoxClient::refresh_protection`). Endpoint, credential
+  and CA changes still need a restart and now log a warning saying so, as do
+  added or removed clusters. `ProxmoxClient::cluster()` returns `Arc<Cluster>`.
+
 ## [1.1.1] - 2026-12-22
 
 ### Fixed

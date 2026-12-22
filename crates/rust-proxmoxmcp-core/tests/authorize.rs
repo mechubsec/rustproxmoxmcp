@@ -292,3 +292,50 @@ async fn a_read_only_grant_cannot_reach_a_low_tool() {
         "got: {error}"
     );
 }
+
+#[tokio::test]
+async fn a_reloaded_pin_protects_without_a_restart() {
+    let (index, client, _server) = fixture().await;
+
+    // #275: a SIGHUP reloaded clusters.json, but protection kept reading the
+    // client's startup copy, so a newly pinned guest stayed stoppable.
+    let mut reloaded = (*client.cluster()).clone();
+    reloaded.protected_vmids.push(606);
+    assert!(
+        client.refresh_protection(&reloaded),
+        "only protection changed"
+    );
+
+    let error = index
+        .authorize(&client, "pve3", 606, &low_grant(), Intent::low("stop_vm"))
+        .await
+        .expect_err("a guest pinned by a reload must refuse an interrupting call");
+    assert!(error.to_string().contains("inventory-pin"), "got: {error}");
+}
+
+#[tokio::test]
+async fn a_reloaded_connection_change_is_reported_and_not_applied() {
+    let (_index, client, _server) = fixture().await;
+    let endpoint = client.cluster().endpoint.clone();
+
+    let mut reloaded = (*client.cluster()).clone();
+    reloaded.endpoint = "https://elsewhere.example:8006".to_owned();
+    reloaded.protected_tags.push("frozen".to_owned());
+
+    assert!(
+        !client.refresh_protection(&reloaded),
+        "an endpoint change needs a restart"
+    );
+    assert_eq!(
+        client.cluster().endpoint,
+        endpoint,
+        "the built connection stays"
+    );
+    assert!(
+        client
+            .cluster()
+            .protected_tags
+            .contains(&"frozen".to_owned()),
+        "protection still reloads"
+    );
+}

@@ -18,6 +18,7 @@ use crate::error::ProxmoxError;
 use crate::inventory::Cluster;
 use mecmcp_http::{HttpClient, HttpClientConfig, HttpRequest, Method};
 use mecmcp_secret::OutboundSecret;
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 /// Requests in flight to one cluster.
@@ -35,7 +36,9 @@ const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
 /// slow or wedged cluster cannot exhaust the request pool shared with
 /// healthy ones.
 pub struct ProxmoxClient {
-    cluster: Cluster,
+    /// Swapped whole by [`ProxmoxClient::refresh_protection`]; only the
+    /// protection fields ever change after construction.
+    cluster: RwLock<Arc<Cluster>>,
     http: HttpClient,
     authorization: OutboundSecret,
 }
@@ -85,7 +88,7 @@ impl ProxmoxClient {
 
         let http = HttpClient::new(config)?;
         Ok(Self {
-            cluster,
+            cluster: RwLock::new(Arc::new(cluster)),
             http,
             authorization,
         })
@@ -117,7 +120,10 @@ impl ProxmoxClient {
         let expanded = mecmcp_openapi::expand_path(path_template, params)
             .map_err(|error| ProxmoxError::Malformed(error.to_string()))?;
 
-        let mut url = format!("{}{expanded}", self.cluster.endpoint.trim_end_matches('/'));
+        let mut url = format!(
+            "{}{expanded}",
+            self.cluster().endpoint.trim_end_matches('/')
+        );
 
         // Append query parameters if present.
         if !query.is_empty() {
@@ -176,7 +182,10 @@ impl ProxmoxClient {
         let expanded = mecmcp_openapi::expand_path(path_template, params)
             .map_err(|error| ProxmoxError::Malformed(error.to_string()))?;
 
-        let mut url = format!("{}{expanded}", self.cluster.endpoint.trim_end_matches('/'));
+        let mut url = format!(
+            "{}{expanded}",
+            self.cluster().endpoint.trim_end_matches('/')
+        );
 
         // Append query parameters if present.
         if !query.is_empty() {
@@ -240,7 +249,10 @@ impl ProxmoxClient {
         let expanded = mecmcp_openapi::expand_path(path_template, params)
             .map_err(|error| ProxmoxError::Malformed(error.to_string()))?;
 
-        let url = format!("{}{expanded}", self.cluster.endpoint.trim_end_matches('/'));
+        let url = format!(
+            "{}{expanded}",
+            self.cluster().endpoint.trim_end_matches('/')
+        );
 
         let body = form
             .iter()
@@ -288,7 +300,10 @@ impl ProxmoxClient {
         let expanded = mecmcp_openapi::expand_path(path_template, params)
             .map_err(|error| ProxmoxError::Malformed(error.to_string()))?;
 
-        let url = format!("{}{expanded}", self.cluster.endpoint.trim_end_matches('/'));
+        let url = format!(
+            "{}{expanded}",
+            self.cluster().endpoint.trim_end_matches('/')
+        );
 
         let body = form
             .iter()
@@ -318,10 +333,34 @@ impl ProxmoxClient {
             .ok_or_else(|| ProxmoxError::Malformed("response has no 'data' member".into()))
     }
 
-    /// The cluster this client is bound to.
+    /// The cluster this client is bound to, with the protection pins and tags
+    /// from the most recent inventory reload.
     #[must_use]
-    pub fn cluster(&self) -> &Cluster {
-        &self.cluster
+    pub fn cluster(&self) -> Arc<Cluster> {
+        Arc::clone(&self.cluster.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Adopt the protection pins and tags of a reloaded inventory entry (#275).
+    ///
+    /// Protection is read from this client, so without this a SIGHUP reloaded
+    /// `clusters.json` and kept enforcing the startup pins: a newly pinned guest
+    /// stayed stoppable until a restart. Endpoint, credential and CA stay as
+    /// built, because the HTTP client and the credential were made from them.
+    /// Returns `false` when the entry changes any of those, so the caller can
+    /// say a restart is needed.
+    pub fn refresh_protection(&self, reloaded: &Cluster) -> bool {
+        let mut slot = self.cluster.write().unwrap_or_else(PoisonError::into_inner);
+        let current = &**slot;
+        let connection_unchanged = current.endpoint == reloaded.endpoint
+            && current.token_id == reloaded.token_id
+            && current.token_secret_env == reloaded.token_secret_env
+            && current.token_secret_file == reloaded.token_secret_file
+            && current.ca_pem_path == reloaded.ca_pem_path;
+        let mut next = current.clone();
+        next.protected_vmids.clone_from(&reloaded.protected_vmids);
+        next.protected_tags.clone_from(&reloaded.protected_tags);
+        *slot = Arc::new(next);
+        connection_unchanged
     }
 }
 

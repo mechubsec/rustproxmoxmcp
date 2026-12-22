@@ -570,6 +570,7 @@ async fn main() -> Result<()> {
             // place. Stdio has no token store.
             install_sighup_reload(
                 Arc::clone(&clusters),
+                Arc::clone(&clients),
                 Arc::clone(&index),
                 None,
                 audit_sink.clone(),
@@ -610,6 +611,7 @@ async fn main() -> Result<()> {
             // both inventory and token store.
             install_sighup_reload(
                 Arc::clone(&clusters),
+                Arc::clone(&clients),
                 Arc::clone(&index),
                 token_store.clone(),
                 audit_sink.clone(),
@@ -961,6 +963,7 @@ fn load_listener_tls(args: &mecmcp_runtime::cli::Cli) -> Result<Option<Arc<rustl
 
 fn install_sighup_reload(
     clusters: Arc<ClusterInventory>,
+    clients: Arc<BTreeMap<String, ProxmoxClient>>,
     index: Arc<GuestIndex>,
     token_store: Option<Arc<TokenStoreFile<ProxmoxGrant>>>,
     audit_sink: Option<mecmcp_audit::AuditFileSink>,
@@ -983,6 +986,7 @@ fn install_sighup_reload(
         // Reload cluster inventory.
         match clusters.reload() {
             Ok(count) => {
+                refresh_client_protection(&clusters, &clients);
                 index.invalidate();
                 tracing::info!(clusters = count, "cluster inventory reloaded");
             }
@@ -1004,6 +1008,31 @@ fn install_sighup_reload(
             }
         }
     })
+}
+
+/// Push the reloaded protection pins and tags into the per-cluster clients that
+/// protection reads (#275). Anything else in `clusters.json` still needs a restart.
+fn refresh_client_protection(
+    clusters: &ClusterInventory,
+    clients: &BTreeMap<String, ProxmoxClient>,
+) {
+    for (name, client) in clients {
+        match clusters.get(name) {
+            Ok(cluster) => {
+                if !client.refresh_protection(&cluster) {
+                    tracing::warn!(cluster = %name, "endpoint, credential or CA changed in clusters.json; protection was reloaded, restart to apply the rest");
+                }
+            }
+            Err(_) => {
+                tracing::warn!(cluster = %name, "cluster left clusters.json; it stays served with its previous protection until a restart");
+            }
+        }
+    }
+    for name in clusters.names() {
+        if !clients.contains_key(&name) {
+            tracing::warn!(cluster = %name, "cluster added to clusters.json; restart to serve it");
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
