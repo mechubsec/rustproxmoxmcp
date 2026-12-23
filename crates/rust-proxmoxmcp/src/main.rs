@@ -948,6 +948,7 @@ fn load_http_token_store(
     }
 }
 
+/// Load the listener certificate and reload it on every SIGHUP.
 fn load_listener_tls(args: &mecmcp_runtime::cli::Cli) -> Result<Option<Arc<rustls::ServerConfig>>> {
     let (Some(cert), Some(key)) = (&args.tls_cert, &args.tls_key) else {
         return Ok(None);
@@ -956,9 +957,18 @@ fn load_listener_tls(args: &mecmcp_runtime::cli::Cli) -> Result<Option<Arc<rustl
     // `install_default` returns Err when one is already set, and treating that
     // as fatal would break every TLS start.
     let provider = rustls::crypto::aws_lc_rs::default_provider();
-    mecmcp_transport::load_tls(cert, key, Arc::new(provider))
-        .context("loading listener TLS")
-        .map(Some)
+    let (tls, reloader) =
+        mecmcp_transport::load_tls_reloadable(cert, key, None, Arc::new(provider))
+            .context("loading listener TLS")?;
+    // Its own SIGHUP listener, so it runs whatever else is configured to reload.
+    mecmcp_runtime::signals::install_hup_handler(move || match reloader.reload() {
+        Ok(()) => tracing::info!("listener TLS certificate reloaded"),
+        Err(error) => {
+            tracing::error!(%error, "listener TLS certificate reload failed; keeping the previous one");
+        }
+    })
+    .context("installing the listener TLS reload handler")?;
+    Ok(Some(tls))
 }
 
 fn install_sighup_reload(

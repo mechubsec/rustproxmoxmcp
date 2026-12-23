@@ -246,6 +246,7 @@ another host, either:
   loopback listener, forwarding to `127.0.0.1:30031`; or
 - Configure the listener's own TLS directly with `--tls-cert` and `--tls-key`,
   then bind a real interface without `--allow-insecure-bind`.
+  After renewing the pair, send the service a SIGHUP; no restart is needed.
 
 Either way, update `--allowed-host` and `--allowed-origin` to the address
 clients actually dial once one of those is in place — they are checked before

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- SIGHUP reloads the listener's TLS certificate and key, so a renewal no longer needs a
+  restart (mechubsec/mecmcp#697). New handshakes get the new pair and open connections
+  stay up. If the new pair is unusable the old one keeps serving and an error is logged.
+
+### Changed
+
+- Dependency: mecmcp v0.40.0 -> v0.41.0.
+
 ## [1.1.2] - 2026-12-22
 
 ### Fixed
