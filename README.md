@@ -18,12 +18,12 @@
 
 ## Status: 1.1.2 (stable) — the tool surface is complete but for one gap
 
-**51 callable tools**: 32 read, 18 `low`, and `apply_proxmox_change_set` as the
-single `destructive` entry point. Seven further names --- `delete_vm`,
-`delete_container`, `delete_snapshot`, `delete_backup`, `delete_iso`,
-`restore_backup`, `rollback_snapshot` --- are **authorization scopes, not
-tools**: a token grants them by name and reaches them through
-`plan_proxmox_destroy`. `KNOWN_TOOLS` therefore holds 58 entries.
+**63 callable tools**: 36 read, 23 `low` and 4 `destructive`. The destructive
+ones are the apply steps: `apply_proxmox_change_set`, `apply_firewall_change`,
+`apply_ha_rule_change` and `apply_restore_new_vmid`. A further 31 names, such as
+`delete_vm`, `rollback_snapshot` and `create_firewall_rule`, are **authorization
+scopes, not tools**: a token grants them by name and reaches them through the
+matching plan tool. `KNOWN_TOOLS` therefore holds 94 entries.
 
 ### What is still missing
 
@@ -155,7 +155,7 @@ outside the tool call: **there is deliberately no `grant_waiver` tool and no
 - **Per-cluster CA pinning:** Each cluster can name a `ca_pem_path`. There is **no insecure-skip-verify at any layer**, so a cluster with a private CA needs its CA installed and must be addressed by a name its certificate covers.
 - **Audit logging:** JSON-structured logs with optional PII redaction (HMAC-keyed or drop). Every tool call logs cluster, guest, tier, and protection status.
 
-### The 32 read tools
+### The 36 read tools
 
 | Tool | Scope | Description |
 |------|-------|-------------|
@@ -191,6 +191,10 @@ outside the tool call: **there is deliberately no `grant_waiver` tool and no
 | `list_guest_firewall_aliases` | guest | Firewall address aliases of one guest |
 | `list_guest_firewall_ipsets` | guest | IPSets defined on one guest |
 | `get_guest_firewall_ipset_entries` | guest + ipset | CIDR entries in one IPSet of one guest |
+| `list_ha_rules` | cluster | HA rules defined on the cluster |
+| `get_ha_rule` | cluster + rule | One HA rule |
+| `get_firewall_change_set` | change set | One firewall change set's state and preview |
+| `get_ha_rule_change_set` | change set | One HA rule change set's current state |
 
 The three type-specific reads refuse the other guest type by name rather than
 addressing an endpoint that cannot exist.
@@ -218,7 +222,7 @@ deliberately *not* paginated here: Proxmox's `/nodes/{node}/tasks` applies
 its own server-side window with no total this client can learn, so a page
 on top of it would misreport a truncated list as complete.
 
-### The 18 low tools
+### The 23 low tools
 
 Lifecycle: `start_vm`, `stop_vm`\*, `shutdown_vm`\*, `reset_vm`\*,
 `start_container`, `stop_container`\*, `restart_container`\*.
@@ -228,7 +232,8 @@ Provisioning: `create_vm`, `create_container`, `clone_vm`, `download_iso`,
 `update_container_resources`\*.
 
 Tasks and change sets: `stop_task`\*, `plan_proxmox_destroy`,
-`approve_proxmox_change_set`.
+`approve_proxmox_change_set`, `plan_restore_new_vmid`, `plan_firewall_change`,
+`approve_firewall_change`, `plan_ha_rule_change`, `approve_ha_rule_change`.
 
 \* interrupts a running guest. That axis is tracked separately from the tier: a
 tool can be `low` and still take a service down, and the protection gate applies
