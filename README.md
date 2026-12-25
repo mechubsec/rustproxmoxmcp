@@ -16,7 +16,7 @@
 
 ---
 
-## Status: 1.1.2 (stable) — the tool surface is complete but for one gap
+## Status: 1.2.0 (stable) — the tool surface is complete but for one gap
 
 **63 callable tools**: 36 read, 23 `low` and 4 `destructive`. The destructive
 ones are the apply steps: `apply_proxmox_change_set`, `apply_firewall_change`,
