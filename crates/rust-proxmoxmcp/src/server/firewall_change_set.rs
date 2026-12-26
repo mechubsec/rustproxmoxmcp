@@ -1253,7 +1253,8 @@ fn addressed_entry(action: &FirewallAction, observed: &ObservedFirewall) -> Opti
 fn redact_json(value: &Value) -> String {
     let mut copy = value.clone();
     super::redact_free_text_fields(&mut copy);
-    serde_json::to_string(&copy).unwrap_or_else(|_| "<unreadable>".to_owned())
+    // One field per line: masking one must not hide the next.
+    serde_json::to_string_pretty(&copy).unwrap_or_else(|_| "<unreadable>".to_owned())
 }
 
 #[cfg(test)]

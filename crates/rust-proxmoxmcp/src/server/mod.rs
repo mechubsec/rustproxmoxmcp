@@ -3,6 +3,7 @@
 mod change_set;
 mod firewall_change_set;
 mod ha_change_set;
+mod preview_text;
 mod restore_change_set;
 
 use mecmcp_auth::{CallerCtx, ScopeSet};
@@ -253,14 +254,15 @@ fn render_destructive_preview(
                         if key.eq_ignore_ascii_case("cipassword") {
                             format!("{key}=<redacted>")
                         } else {
-                            format!("{key}={value}")
+                            format!("{key}={}", preview_text::one_line(value))
                         }
                     })
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                    // One line each: masking one value must not hide the next.
+                    .map(|setting| format!("\n    {setting}"))
+                    .collect::<String>()
             });
             format!(
-                "UPDATE CONFIG {target}\n  Sets: {rendered}\n  \
+                "UPDATE CONFIG {target}\n  Sets:{rendered}\n  \
                  Proxmox merges these into the guest's existing config; keys not listed \
                  here are unchanged.",
             )
@@ -289,7 +291,13 @@ fn render_destructive_preview(
         }
     };
 
-    format!("{body}\n{protected_line}\n{waiver_line}")
+    // Free of names, so that no name can hide which guest this is about.
+    let guest_line = format!(
+        "  guest      {} / vmid {}, node {node}",
+        action.cluster, action.vmid
+    );
+
+    format!("{body}\n{guest_line}\n{protected_line}\n{waiver_line}")
 }
 
 /// Build and validate the action a destructive plan will record.
@@ -5399,13 +5407,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("plan_proxmox_destroy", response)
     }
 
     #[tool(
@@ -5518,13 +5520,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(record.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("get_proxmox_change_set", response)
     }
 
     #[tool(
@@ -5775,13 +5771,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("approve_proxmox_change_set", response)
     }
 
     #[tool(
@@ -6605,13 +6595,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("plan_ha_rule_change", response)
     }
 
     #[tool(
@@ -6672,13 +6656,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(record.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("get_ha_rule_change_set", response)
     }
 
     #[tool(
@@ -6750,13 +6728,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("approve_ha_rule_change", response)
     }
 
     #[tool(
@@ -7283,13 +7255,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("plan_restore_new_vmid", response)
     }
 
     #[tool(
@@ -7731,20 +7697,13 @@ impl ProxmoxServer {
         Parameters(args): Parameters<firewall_change_set::PlanFirewallArgs>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        use change_set::ChangeSetResponse;
-
         let caller = Self::caller(&context);
         let prepared = match self.prepare_firewall_plan(&args, caller.as_ref()).await {
             Ok(prepared) => prepared,
             Err(error) => return *error,
         };
         match self.record_firewall_plan(prepared).await {
-            Ok(response) => tool_result(
-                Ok::<ChangeSetResponse, String>(response),
-                ResultFormat::PrettyJson,
-                RESULT_LIMITS,
-                OutputRedaction::Apply,
-            ),
+            Ok(response) => preview_text::change_set_result("plan_firewall_change", response),
             Err(error) => *error,
         }
     }
@@ -7796,12 +7755,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(record.digest),
         };
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("get_firewall_change_set", response)
     }
 
     #[tool(
@@ -7904,12 +7858,7 @@ impl ProxmoxServer {
             preview: preview.artifact.clone(),
             expected_digest: Some(output.digest),
         };
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("approve_firewall_change", response)
     }
 
     #[tool(

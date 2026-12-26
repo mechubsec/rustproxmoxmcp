@@ -453,13 +453,16 @@ fn render_proposed_fields(action: &HaRuleAction) -> String {
     if let Some(comment) = &action.comment {
         lines.push(format!(
             "  comment: {}",
-            mecmcp_redact::redact_text(comment)
+            super::preview_text::one_line(&mecmcp_redact::redact_text(comment))
         ));
     }
     lines.join("\n")
 }
 
 /// Render the preview an approver reviews for one HA rule action.
+///
+/// The current definition takes one line per field, so that masking one field
+/// does not hide the next.
 pub(crate) fn render_ha_rule_preview(
     action: &HaRuleAction,
     existing: Option<&serde_json::Value>,
@@ -472,14 +475,14 @@ pub(crate) fn render_ha_rule_preview(
              Proposed change:\n{}\n  Current definition: {}",
             render_proposed_fields(action),
             existing
-                .map(|v| v.to_string())
+                .map(|v| format!("{v:#}"))
                 .unwrap_or_else(|| "(unknown)".to_owned())
         ),
         "delete" => format!(
             "DELETE {target}\n  Removes the placement/affinity policy for the guests it names. \
              Current definition: {}",
             existing
-                .map(|v| v.to_string())
+                .map(|v| format!("{v:#}"))
                 .unwrap_or_else(|| "(unknown)".to_owned())
         ),
         other => format!("UNKNOWN OPERATION '{other}' on {target}"),
