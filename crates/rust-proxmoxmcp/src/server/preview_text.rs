@@ -112,9 +112,11 @@ const PUBLIC_KEYS: [(&str, &str); 7] = [
 ///
 /// It is not secret, but random data now and then contains a word such as `pwd`.
 fn keep_public_keys(text: &str, mask: impl FnOnce(&str) -> String) -> String {
-    // Stands for a key's data. A private-use character, so nobody types it.
-    const MARK: char = '\u{e000}';
-    if text.contains(MARK) {
+    // Around the number that stands for a key's data. Private-use characters,
+    // so nobody types them.
+    const OPEN: char = '\u{e000}';
+    const CLOSE: char = '\u{e001}';
+    if text.contains([OPEN, CLOSE]) {
         return mask(text);
     }
     let mut kept = Vec::new();
@@ -126,42 +128,63 @@ fn keep_public_keys(text: &str, mask: impl FnOnce(&str) -> String) -> String {
         let typed = before
             .strip_suffix("%20")
             .unwrap_or(before.trim_end_matches([' ', '\t']));
-        let is_key = typed.len() < before.len()
+        let is_typed = typed.len() < before.len()
             && PUBLIC_KEYS
                 .iter()
                 .any(|(name, prefix)| typed.ends_with(name) && data.starts_with(prefix));
-        let length = if is_key { key_data_length(data) } else { 4 };
+        let length = if is_typed { key_data_length(data) } else { 0 };
         without.push_str(before);
-        if is_key {
-            without.push_str(&format!("{MARK}{}{MARK}", kept.len()));
-            kept.push(&data[..length]);
-        } else {
-            without.push_str(&data[..length]);
+        if length == 0 {
+            without.push_str("AAAA");
+            rest = &data[4..];
+            continue;
         }
+        without.push_str(&format!("{OPEN}{}{CLOSE}", kept.len()));
+        kept.push(&data[..length]);
         rest = &data[length..];
     }
     without.push_str(rest);
-    let mut masked = mask(&without);
-    for (index, data) in kept.iter().enumerate() {
-        masked = masked.replace(&format!("{MARK}{index}{MARK}"), data);
+    let masked = mask(&without);
+    let mut parts = masked.split(OPEN);
+    let mut restored = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let data = part
+            .split_once(CLOSE)
+            .and_then(|(index, after)| Some((kept.get(index.parse::<usize>().ok()?)?, after)));
+        if let Some((data, after)) = data {
+            restored.push_str(data);
+            restored.push_str(after);
+        } else {
+            restored.push_str(part);
+        }
     }
-    masked
+    restored
 }
 
-/// Length of the base64 run at the start of `data`, percent-encoded or not.
+/// Length of the base64 data at the start of `data`, percent-encoded or not. It
+/// is 0 unless the data ends there, at white space or the end of the text.
 fn key_data_length(data: &str) -> usize {
     let mut length = 0;
+    let mut is_padded = false;
     loop {
         let rest = &data[length..];
-        let is_encoded = rest.get(..3).is_some_and(|code| {
-            ["%2B", "%2F", "%3D"]
-                .iter()
-                .any(|known| known.eq_ignore_ascii_case(code))
-        });
+        let code = rest.get(..3).unwrap_or_default().to_ascii_uppercase();
         length += match rest.bytes().next() {
-            Some(b) if b.is_ascii_alphanumeric() || b"+/=".contains(&b) => 1,
-            Some(b'%') if is_encoded => 3,
-            _ => return length,
+            None => return length,
+            Some(b'=') => {
+                is_padded = true;
+                1
+            }
+            Some(b'%') if code == "%3D" => {
+                is_padded = true;
+                3
+            }
+            Some(b'%') if !is_padded && ["%2B", "%2F"].contains(&code.as_str()) => 3,
+            // The preview shows a line break as an escape.
+            Some(b' ' | b'\t' | b'\r' | b'\n' | b'\\') => return length,
+            Some(b'%') if ["%20", "%0A", "%0D", "%09"].contains(&code.as_str()) => return length,
+            Some(b) if !is_padded && (b.is_ascii_alphanumeric() || b == b'+' || b == b'/') => 1,
+            Some(_) => return 0,
         };
     }
 }
@@ -245,9 +268,25 @@ mod tests {
         );
         let masked = mask(&format!("  description=password ssh-rsa {data}"));
         assert!(!masked.contains(data), "{masked}");
+        // Nor does the start of a key vouch for what is glued to it.
+        for glue in ["/", "=", "%3D"] {
+            let masked = mask(&format!(
+                "  description=ssh-rsa AAAAB3NzaC1yc2E{glue}password=FAKEPW9"
+            ));
+            assert!(!masked.contains("FAKEPW9"), "{masked}");
+        }
         // Without its type in front it may be anything.
         let masked = mask(&format!("  description=password={data}"));
         assert!(!masked.contains(data), "{masked}");
+    }
+
+    /// Putting the keys back used to scan the whole text once per key.
+    #[test]
+    fn many_public_keys_stay_fast() {
+        let line = format!("  sshkeys={}", "ssh-rsa AAAAB3NzaC1yc2E ".repeat(80_000));
+        let started = std::time::Instant::now();
+        assert!(mask(&line).contains("AAAAB3NzaC1yc2E"));
+        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
     }
 
     /// Stored before the upgrade, with a caller's line breaks still in it.
