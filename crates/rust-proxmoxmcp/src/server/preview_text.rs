@@ -36,7 +36,11 @@ pub(super) fn change_set_result(
 }
 
 /// Mask secrets line by line, and mark each line that lost something.
-fn mask(preview: &str) -> String {
+pub(super) fn mask(preview: &str) -> String {
+    keep_public_keys(preview, mask_lines)
+}
+
+fn mask_lines(preview: &str) -> String {
     // A value can span lines only in a preview stored by v1.2.0 or earlier. This
     // pass follows a secret across them; it keeps the number of lines, except
     // for a key block.
@@ -76,11 +80,89 @@ fn mask(preview: &str) -> String {
 
 /// The masking every other tool result gets for a string.
 fn masked(text: &str) -> String {
-    let mut value = Value::String(text.to_owned());
-    mecmcp_redact::redact_json_value(&mut value);
-    match value {
-        Value::String(masked) => masked,
-        other => other.to_string(),
+    keep_public_keys(text, |text| {
+        let mut value = Value::String(text.to_owned());
+        mecmcp_redact::redact_json_value(&mut value);
+        match value {
+            Value::String(masked) => masked,
+            other => other.to_string(),
+        }
+    })
+}
+
+/// How the data of an SSH public key starts, by type: its first field repeats
+/// the type.
+const PUBLIC_KEYS: [(&str, &str); 7] = [
+    ("ssh-rsa", "AAAAB3NzaC1yc2E"),
+    ("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5"),
+    ("ecdsa-sha2-nistp256", "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY"),
+    ("ecdsa-sha2-nistp384", "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQ"),
+    ("ecdsa-sha2-nistp521", "AAAAE2VjZHNhLXNoYTItbmlzdHA1MjE"),
+    (
+        "sk-ssh-ed25519@openssh.com",
+        "AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29t",
+    ),
+    (
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+        "AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb2",
+    ),
+];
+
+/// Run `mask` on `text` with the data of SSH public keys set aside.
+///
+/// It is not secret, but random data now and then contains a word such as `pwd`.
+fn keep_public_keys(text: &str, mask: impl FnOnce(&str) -> String) -> String {
+    // Stands for a key's data. A private-use character, so nobody types it.
+    const MARK: char = '\u{e000}';
+    if text.contains(MARK) {
+        return mask(text);
+    }
+    let mut kept = Vec::new();
+    let mut without = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("AAAA") {
+        let (before, data) = rest.split_at(start);
+        // Proxmox takes the keys percent-encoded.
+        let typed = before
+            .strip_suffix("%20")
+            .unwrap_or(before.trim_end_matches([' ', '\t']));
+        let is_key = typed.len() < before.len()
+            && PUBLIC_KEYS
+                .iter()
+                .any(|(name, prefix)| typed.ends_with(name) && data.starts_with(prefix));
+        let length = if is_key { key_data_length(data) } else { 4 };
+        without.push_str(before);
+        if is_key {
+            without.push_str(&format!("{MARK}{}{MARK}", kept.len()));
+            kept.push(&data[..length]);
+        } else {
+            without.push_str(&data[..length]);
+        }
+        rest = &data[length..];
+    }
+    without.push_str(rest);
+    let mut masked = mask(&without);
+    for (index, data) in kept.iter().enumerate() {
+        masked = masked.replace(&format!("{MARK}{index}{MARK}"), data);
+    }
+    masked
+}
+
+/// Length of the base64 run at the start of `data`, percent-encoded or not.
+fn key_data_length(data: &str) -> usize {
+    let mut length = 0;
+    loop {
+        let rest = &data[length..];
+        let is_encoded = rest.get(..3).is_some_and(|code| {
+            ["%2B", "%2F", "%3D"]
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(code))
+        });
+        length += match rest.bytes().next() {
+            Some(b) if b.is_ascii_alphanumeric() || b"+/=".contains(&b) => 1,
+            Some(b'%') if is_encoded => 3,
+            _ => return length,
+        };
     }
 }
 
@@ -92,11 +174,6 @@ fn masked(text: &str) -> String {
 pub(super) fn one_line(value: &str) -> String {
     // The backslash too, so that an escape cannot be mistaken for typed text.
     escape(&masked(value), |c| c == '\\' || is_invisible(c))
-}
-
-/// Whether an approver would not see all of `value`.
-pub(super) fn is_hidden(value: &str) -> bool {
-    masked(value).contains(PLACEHOLDER)
 }
 
 /// An existing object, one field per line and each string masked on its own, so
@@ -144,6 +221,33 @@ mod tests {
     fn a_clean_preview_is_returned_as_it_is() {
         let preview = "DESTROY  pve3 / 700 web  (qemu, running)\n  waiver     none";
         assert_eq!(mask(preview), preview);
+    }
+
+    /// The data holds `pwd=`-like text, as a few percent of real RSA keys do.
+    #[test]
+    fn a_public_key_is_shown_whole() {
+        let data = "AAAAB3NzaC1yc2EAAAADAQABAAABgQpassword/pwd+psk/secret/token=";
+        for line in [
+            format!("  sshkeys=ssh-rsa {data} user@host"),
+            format!("  sshkeys=ssh-rsa {data} a\\nssh-rsa {data} b"),
+            format!(
+                "  sshkeys=ssh-rsa%20{}%20user%40host",
+                data.replace('/', "%2F")
+            ),
+        ] {
+            assert_eq!(mask(&line), line);
+        }
+        // Everything around the data is masked as before.
+        let masked = mask(&format!("  description=ssh-rsa {data} password FAKEPW9"));
+        assert!(
+            masked.contains(data) && !masked.contains("FAKEPW9"),
+            "{masked}"
+        );
+        let masked = mask(&format!("  description=password ssh-rsa {data}"));
+        assert!(!masked.contains(data), "{masked}");
+        // Without its type in front it may be anything.
+        let masked = mask(&format!("  description=password={data}"));
+        assert!(!masked.contains(data), "{masked}");
     }
 
     /// Stored before the upgrade, with a caller's line breaks still in it.

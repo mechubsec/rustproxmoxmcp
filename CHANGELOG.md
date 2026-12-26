@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lost something is marked, and the preview then starts with `NOT FULLY SHOWN`.
 - A line break or an invisible character in a setting is shown escaped. It could forge preview
   lines such as `protected  no`.
-- `update_vm_config` refuses an `sshkeys` or `netN` value that the preview would have to hide.
+- `update_vm_config` refuses an `sshkeys`, `netN` or `ipconfigN` value that the preview would have
+  to hide. The data of an SSH public key is always shown.
 - Every guest preview has a `guest` line with the cluster, vmid and node, which a guest or
   snapshot name cannot hide.
 

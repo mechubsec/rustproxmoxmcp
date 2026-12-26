@@ -193,7 +193,10 @@ async fn a_hidden_ssh_key_or_network_is_refused() {
     for (key, value) in [
         ("sshkeys", "ssh-ed25519 FAKEPUBLIC x -----BEGIN "),
         ("sshkeys", "ssh-ed25519 FAKEPUBLIC password fake"),
+        ("sshkeys", "ssh-ed25519 FAKEPUBLIC x ## SECRET-DATA"),
+        ("SSHKeys", "ssh-ed25519 FAKEPUBLIC password fake"),
         ("net0", "virtio,bridge=vmbr666,firewall=1,token=x"),
+        ("ipconfig0", "gw=192.0.2.1 ## SECRET-DATA"),
     ] {
         let server = harness("web").await;
         let error = call_with_token(

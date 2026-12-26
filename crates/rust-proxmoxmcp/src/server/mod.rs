@@ -156,6 +156,26 @@ fn require_start_authority(
     Ok(())
 }
 
+/// The settings of a config update, one line each: masking one value must not
+/// hide the next.
+fn render_settings(config: &std::collections::BTreeMap<String, String>) -> Vec<String> {
+    use preview_text::one_line;
+
+    config
+        .iter()
+        .map(|(key, value)| {
+            // Cloud-init secrets must not appear in a preview an approver
+            // reads, or that is printed into audit logs and change-set state
+            // on disk.
+            if key.eq_ignore_ascii_case("cipassword") {
+                format!("\n    {key}=<redacted>")
+            } else {
+                format!("\n    {}={}", one_line(key), one_line(value))
+            }
+        })
+        .collect()
+}
+
 /// Render the preview an approver reviews for one destructive action.
 ///
 /// Operation-specific by necessity. `render_preview` produces a guest-destroy
@@ -250,23 +270,8 @@ fn render_destructive_preview(
             )
         }
         "update_vm_config" => {
-            let rendered = action.config.as_ref().map_or_else(String::new, |config| {
-                config
-                    .iter()
-                    .map(|(key, value)| {
-                        // Cloud-init secrets must not appear in a preview an
-                        // approver reads, or that is printed into audit logs
-                        // and change-set state on disk.
-                        if key.eq_ignore_ascii_case("cipassword") {
-                            format!("{key}=<redacted>")
-                        } else {
-                            format!("{}={}", one_line(key), one_line(value))
-                        }
-                    })
-                    // One line each: masking one value must not hide the next.
-                    .map(|setting| format!("\n    {setting}"))
-                    .collect::<String>()
-            });
+            let rendered = action.config.as_ref().map(render_settings);
+            let rendered = rendered.unwrap_or_default().concat();
             format!(
                 "UPDATE CONFIG {target}\n  Sets:{rendered}\n  \
                  Proxmox merges these into the guest's existing config; keys not listed \
@@ -1350,15 +1355,21 @@ fn reject_unsafe_vm_config(config: &std::collections::BTreeMap<String, String>) 
         ));
     }
 
-    // An approver cannot judge a key or a bridge that the preview has to hide.
-    if let Some(key) = config.iter().find_map(|(key, value)| {
-        let lower = key.to_ascii_lowercase();
-        let must_be_seen = lower == "sshkeys" || lower.starts_with("net");
-        (must_be_seen && preview_text::is_hidden(value)).then_some(key)
+    // An approver cannot judge a key or a network that the preview has to hide.
+    let settings = render_settings(config);
+    let shown = preview_text::mask(&settings.concat());
+    if let Some((key, _)) = config.keys().zip(&settings).find(|(key, setting)| {
+        let key = key.to_ascii_lowercase();
+        let must_be_seen = ["sshkeys", "net", "ipconfig"];
+        must_be_seen.iter().any(|start| key.starts_with(start))
+            && !shown
+                .lines()
+                .any(|line| line == setting.trim_start_matches('\n'))
     }) {
         return Some(format!(
             "the preview would have to hide the value of '{}', so the approver could not see it. \
-             Change its wording, for example in the comment of an SSH key.",
+             Change its wording, for example in the comment of an SSH key, or that of the \
+             other settings.",
             preview_text::one_line(key)
         ));
     }
