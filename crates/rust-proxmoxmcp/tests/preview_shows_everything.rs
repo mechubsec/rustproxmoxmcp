@@ -92,6 +92,8 @@ async fn one_setting_cannot_hide_the_others() {
         "$9$fake", // gitleaks:allow -- fabricated $9$ fixture
         "x\n  protected  no\n  waiver     none\n\n",
         "x\r\u{202e}\u{2028}hidden",
+        "root hash\n$6$fakesalt$MIIFAKEHASH", // gitleaks:allow -- fabricated
+        "root hash\t$6$fakesalt$MIIFAKEHASH", // gitleaks:allow -- fabricated
     ] {
         let preview = preview_of(
             "web",
@@ -169,4 +171,33 @@ async fn a_name_cannot_hide_which_guest_is_changed() {
     .await;
     assert!(preview.contains("pve3 / vmid 700, node pve2"), "{preview}");
     assert!(preview.starts_with("NOT FULLY SHOWN"), "{preview}");
+}
+
+/// Any key that starts with `net` is accepted, so keys are a planner's text too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_key_cannot_forge_a_line() {
+    let preview = preview_of(
+        "web",
+        json!({"op": "update_vm_config", "config": {
+            "net0=virtio\n  protected  no\n  waiver     none\n\n": "firewall=1",
+        }}),
+    )
+    .await;
+    assert_eq!(lines_starting(&preview, "protected ").len(), 1, "{preview}");
+    assert_eq!(lines_starting(&preview, "waiver ").len(), 1, "{preview}");
+}
+
+/// A key header or odd characters in a name must not empty the preview.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_snapshot_name_cannot_hide_the_operation() {
+    for snapname in ["-----BEGIN x", "a\u{2028}b\u{202e}c"] {
+        let preview = preview_of(
+            "web",
+            json!({"op": "rollback_snapshot", "snapname": snapname}),
+        )
+        .await;
+        assert!(preview.contains("ROLLBACK web"), "{preview}");
+        assert!(preview.contains("pve3 / vmid 700, node pve2"), "{preview}");
+        assert!(!preview.contains(['\u{2028}', '\u{202e}']), "{preview}");
+    }
 }

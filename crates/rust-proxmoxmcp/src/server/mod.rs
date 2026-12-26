@@ -179,11 +179,17 @@ fn render_destructive_preview(
     protection_summary: &str,
     override_: &rust_proxmoxmcp_core::protect::Override,
 ) -> String {
+    use preview_text::one_line;
     use rust_proxmoxmcp_core::protect::Override;
+
+    let shown = |field: &Option<String>| one_line(field.as_deref().unwrap_or("?"));
 
     let target = format!(
         "{} (vmid {}, {}, node {})",
-        guest_name, action.vmid, action.cluster, node
+        one_line(guest_name),
+        action.vmid,
+        action.cluster,
+        node
     );
     let body = match action.op.as_str() {
         "destroy_guest" | "destroy" => {
@@ -193,13 +199,13 @@ fn render_destructive_preview(
         }
         "delete_snapshot" => format!(
             "DELETE SNAPSHOT '{}' of {target}\n  The snapshot is removed. The guest is untouched.",
-            action.snapname.as_deref().unwrap_or("?")
+            shown(&action.snapname)
         ),
         "rollback_snapshot" => format!(
             "ROLLBACK {target} to snapshot '{}'\n  \
              OVERWRITES the guest's current state. Everything written since that \
              snapshot is lost. This is not a deletion — it is a replacement.{}",
-            action.snapname.as_deref().unwrap_or("?"),
+            shown(&action.snapname),
             if action.start {
                 "\n  The guest will be STARTED after the rollback."
             } else {
@@ -210,22 +216,22 @@ fn render_destructive_preview(
             "DELETE BACKUP '{}' on storage '{}' at node '{}'\n  \
              The archive is removed. A backup cannot be re-created from the guest \
              as it was when the backup was taken.",
-            action.volid.as_deref().unwrap_or("?"),
-            action.storage.as_deref().unwrap_or("?"),
-            action.storage_node.as_deref().unwrap_or("?")
+            shown(&action.volid),
+            shown(&action.storage),
+            shown(&action.storage_node)
         ),
         "delete_iso" => format!(
             "DELETE ISO '{}' on storage '{}' at node '{}'\n  \
              The image is removed. It can be downloaded again.",
-            action.volid.as_deref().unwrap_or("?"),
-            action.storage.as_deref().unwrap_or("?"),
-            action.storage_node.as_deref().unwrap_or("?")
+            shown(&action.volid),
+            shown(&action.storage),
+            shown(&action.storage_node)
         ),
         "restore_backup" => format!(
             "RESTORE {target} from '{}'\n  \
              OVERWRITES the guest with the archive's contents. Unlike a rollback \
              there is no snapshot of the pre-restore state unless one was taken.",
-            action.volid.as_deref().unwrap_or("?")
+            shown(&action.volid)
         ),
         "migrate" => {
             let mode = if action.online {
@@ -240,7 +246,7 @@ fn render_destructive_preview(
             };
             format!(
                 "MIGRATE {target} to node '{}'\n  {mode} migration.{disks}",
-                action.target_node.as_deref().unwrap_or("?")
+                shown(&action.target_node)
             )
         }
         "update_vm_config" => {
@@ -254,7 +260,7 @@ fn render_destructive_preview(
                         if key.eq_ignore_ascii_case("cipassword") {
                             format!("{key}=<redacted>")
                         } else {
-                            format!("{key}={}", preview_text::one_line(value))
+                            format!("{}={}", one_line(key), one_line(value))
                         }
                     })
                     // One line each: masking one value must not hide the next.

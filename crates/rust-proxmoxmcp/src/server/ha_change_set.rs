@@ -431,18 +431,20 @@ pub(crate) fn missing_required_ha_fields(action: &HaRuleAction) -> Vec<&'static 
 /// raw (it is free text, the same class of field `redact_free_text_fields`
 /// strips before a preview or a stored rule reaches the model).
 fn render_proposed_fields(action: &HaRuleAction) -> String {
+    use super::preview_text::one_line;
+
     let mut lines = Vec::new();
     if let Some(rule_type) = &action.rule_type {
-        lines.push(format!("  type: {rule_type}"));
+        lines.push(format!("  type: {}", one_line(rule_type)));
     }
     if let Some(resources) = &action.resources {
-        lines.push(format!("  resources: {}", resources.join(", ")));
+        lines.push(format!("  resources: {}", one_line(&resources.join(", "))));
     }
     if let Some(nodes) = &action.nodes {
-        lines.push(format!("  nodes: {nodes}"));
+        lines.push(format!("  nodes: {}", one_line(nodes)));
     }
     if let Some(affinity) = &action.affinity {
-        lines.push(format!("  affinity: {affinity}"));
+        lines.push(format!("  affinity: {}", one_line(affinity)));
     }
     if let Some(strict) = action.strict {
         lines.push(format!("  strict: {strict}"));
@@ -451,10 +453,7 @@ fn render_proposed_fields(action: &HaRuleAction) -> String {
         lines.push(format!("  disable: {disable}"));
     }
     if let Some(comment) = &action.comment {
-        lines.push(format!(
-            "  comment: {}",
-            super::preview_text::one_line(&mecmcp_redact::redact_text(comment))
-        ));
+        lines.push(format!("  comment: {}", one_line(comment)));
     }
     lines.join("\n")
 }
@@ -467,7 +466,11 @@ pub(crate) fn render_ha_rule_preview(
     action: &HaRuleAction,
     existing: Option<&serde_json::Value>,
 ) -> String {
-    let target = format!("HA rule '{}' on cluster '{}'", action.rule, action.cluster);
+    let target = format!(
+        "HA rule '{}' on cluster '{}'",
+        super::preview_text::one_line(&action.rule),
+        action.cluster
+    );
     match action.op.as_str() {
         "create" => format!("CREATE {target}\n{}", render_proposed_fields(action)),
         "update" => format!(
