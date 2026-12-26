@@ -94,6 +94,27 @@ pub(super) fn one_line(value: &str) -> String {
     escape(&masked(value), |c| c == '\\' || is_invisible(c))
 }
 
+/// Whether an approver would not see all of `value`.
+pub(super) fn is_hidden(value: &str) -> bool {
+    masked(value).contains(PLACEHOLDER)
+}
+
+/// An existing object, one field per line and each string masked on its own, so
+/// that hiding one field does not hide the next.
+pub(super) fn definition(object: &Value) -> String {
+    fn mask_strings(value: &mut Value) {
+        match value {
+            Value::String(text) => *text = masked(text),
+            Value::Array(items) => items.iter_mut().for_each(mask_strings),
+            Value::Object(fields) => fields.values_mut().for_each(mask_strings),
+            _ => {}
+        }
+    }
+    let mut object = object.clone();
+    mask_strings(&mut object);
+    format!("{object:#}")
+}
+
 fn escape(text: &str, needs_escape: impl Fn(char) -> bool) -> String {
     let mut shown = String::with_capacity(text.len());
     for c in text.chars() {
@@ -117,7 +138,7 @@ fn is_invisible(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{mask, one_line};
+    use super::{definition, mask, one_line};
 
     #[test]
     fn a_clean_preview_is_returned_as_it_is() {
@@ -150,6 +171,22 @@ mod tests {
         assert!(masked.starts_with("NOT FULLY SHOWN: 1 line"), "{masked}");
         assert!(masked.contains("[REDACTED]   <-- PART"), "{masked}");
         assert!(masked.contains(r"nodes: a\u{202e}b"), "{masked}");
+    }
+
+    #[test]
+    fn one_field_of_a_definition_cannot_hide_the_next() {
+        let shown = mask(&format!(
+            "DELETE\n  current {}",
+            definition(&serde_json::json!({
+                "comment": "-----BEGIN x token ",
+                "nested": [{"dport": "22"}],
+                "source": "10.0.0.0/8",
+            }))
+        ));
+        assert!(shown.contains(r#""source": "10.0.0.0/8""#), "{shown}");
+        assert!(shown.contains(r#""dport": "22""#), "{shown}");
+        assert!(shown.contains(r#""comment": "[REDACTED]"#), "{shown}");
+        assert!(shown.starts_with("NOT FULLY SHOWN: 1 line"), "{shown}");
     }
 
     #[test]

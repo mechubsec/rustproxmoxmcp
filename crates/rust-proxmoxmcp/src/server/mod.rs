@@ -1350,6 +1350,19 @@ fn reject_unsafe_vm_config(config: &std::collections::BTreeMap<String, String>) 
         ));
     }
 
+    // An approver cannot judge a key or a bridge that the preview has to hide.
+    if let Some(key) = config.iter().find_map(|(key, value)| {
+        let lower = key.to_ascii_lowercase();
+        let must_be_seen = lower == "sshkeys" || lower.starts_with("net");
+        (must_be_seen && preview_text::is_hidden(value)).then_some(key)
+    }) {
+        return Some(format!(
+            "the preview would have to hide the value of '{}', so the approver could not see it. \
+             Change its wording, for example in the comment of an SSH key.",
+            preview_text::one_line(key)
+        ));
+    }
+
     let host_pathed = config_host_paths(config);
     if !host_pathed.is_empty() {
         return Some(format!(

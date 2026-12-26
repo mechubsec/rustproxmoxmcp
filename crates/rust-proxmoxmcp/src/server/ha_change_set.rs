@@ -478,14 +478,14 @@ pub(crate) fn render_ha_rule_preview(
              Proposed change:\n{}\n  Current definition: {}",
             render_proposed_fields(action),
             existing
-                .map(|v| format!("{v:#}"))
+                .map(super::preview_text::definition)
                 .unwrap_or_else(|| "(unknown)".to_owned())
         ),
         "delete" => format!(
             "DELETE {target}\n  Removes the placement/affinity policy for the guests it names. \
              Current definition: {}",
             existing
-                .map(|v| format!("{v:#}"))
+                .map(super::preview_text::definition)
                 .unwrap_or_else(|| "(unknown)".to_owned())
         ),
         other => format!("UNKNOWN OPERATION '{other}' on {target}"),

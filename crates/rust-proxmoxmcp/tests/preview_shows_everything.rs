@@ -187,6 +187,28 @@ async fn a_key_cannot_forge_a_line() {
     assert_eq!(lines_starting(&preview, "waiver ").len(), 1, "{preview}");
 }
 
+/// The approver has to see which key or bridge a guest gets.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hidden_ssh_key_or_network_is_refused() {
+    for (key, value) in [
+        ("sshkeys", "ssh-ed25519 FAKEPUBLIC x -----BEGIN "),
+        ("sshkeys", "ssh-ed25519 FAKEPUBLIC password fake"),
+        ("net0", "virtio,bridge=vmbr666,firewall=1,token=x"),
+    ] {
+        let server = harness("web").await;
+        let error = call_with_token(
+            &server,
+            &server.token,
+            "plan_proxmox_destroy",
+            json!({"cluster": "pve3", "vmid": 700, "op": "update_vm_config", "config": {key: value}}),
+        )
+        .await
+        .expect_err("refused")
+        .to_string();
+        assert!(error.contains("the approver could not see it"), "{error}");
+    }
+}
+
 /// A key header or odd characters in a name must not empty the preview.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_snapshot_name_cannot_hide_the_operation() {
