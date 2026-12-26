@@ -108,7 +108,11 @@ pub(crate) fn render_restore_new_vmid_preview(action: &RestoreNewVmidAction) -> 
          Creates a {} guest from the archive '{}'. The VMID must still be free when this \
          is applied -- if something now occupies it, the apply is refused rather than \
          overwriting it.",
-        action.target_vmid, action.cluster, action.node, action.kind, action.volid
+        action.target_vmid,
+        action.cluster,
+        action.node,
+        action.kind,
+        super::preview_text::one_line(&action.volid)
     )
 }
 

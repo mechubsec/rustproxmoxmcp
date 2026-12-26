@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-26
+
+### Security
+
+- An approval preview no longer hides part of a change without saying so. Secret masking blanks
+  the rest of a line after a word such as `token` or `password`, and `update_vm_config` put every
+  setting on one line, so a word in the description could hide a network, SSH key or tag change
+  from the approver. Settings now take one line each and are masked one at a time. A line that
+  lost something is marked, and the preview then starts with `NOT FULLY SHOWN`.
+- A line break or an invisible character in a setting is shown escaped. It could forge preview
+  lines such as `protected  no`.
+- `update_vm_config` refuses an `sshkeys`, `netN` or `ipconfigN` value that the preview would have
+  to hide. The data of an SSH public key is always shown.
+- An approval ends after one hour. It never expired, so an approved change could be applied at any
+  later time. An approval given by `--lab-mode` no longer works once lab mode is off. Plan such
+  a change again.
+- Every guest preview has a `guest` line with the cluster, vmid and node, which a guest or
+  snapshot name cannot hide.
+- One very long line that repeats a word such as `authentication-key` tens of thousands of times
+  no longer overflows the stack, which stopped the whole server.
+- A PEM private key in text output is masked wherever it starts on a line. A key opened inside a
+  quoted value had only its first line masked, and a key on a single line was not masked at all.
+  **If a client read text with such a key, treat the key as seen and replace it.**
+
+### Changed
+
+- Dependency: mecmcp v0.41.0 -> v0.42.0.
+
 ## [1.2.0] - 2026-12-25
 
 ### Added

@@ -3,6 +3,7 @@
 mod change_set;
 mod firewall_change_set;
 mod ha_change_set;
+mod preview_text;
 mod restore_change_set;
 
 use mecmcp_auth::{CallerCtx, ScopeSet};
@@ -155,6 +156,26 @@ fn require_start_authority(
     Ok(())
 }
 
+/// The settings of a config update, one line each: masking one value must not
+/// hide the next.
+fn render_settings(config: &std::collections::BTreeMap<String, String>) -> Vec<String> {
+    use preview_text::one_line;
+
+    config
+        .iter()
+        .map(|(key, value)| {
+            // Cloud-init secrets must not appear in a preview an approver
+            // reads, or that is printed into audit logs and change-set state
+            // on disk.
+            if key.eq_ignore_ascii_case("cipassword") {
+                format!("\n    {key}=<redacted>")
+            } else {
+                format!("\n    {}={}", one_line(key), one_line(value))
+            }
+        })
+        .collect()
+}
+
 /// Render the preview an approver reviews for one destructive action.
 ///
 /// Operation-specific by necessity. `render_preview` produces a guest-destroy
@@ -178,11 +199,17 @@ fn render_destructive_preview(
     protection_summary: &str,
     override_: &rust_proxmoxmcp_core::protect::Override,
 ) -> String {
+    use preview_text::one_line;
     use rust_proxmoxmcp_core::protect::Override;
+
+    let shown = |field: &Option<String>| one_line(field.as_deref().unwrap_or("?"));
 
     let target = format!(
         "{} (vmid {}, {}, node {})",
-        guest_name, action.vmid, action.cluster, node
+        one_line(guest_name),
+        action.vmid,
+        action.cluster,
+        node
     );
     let body = match action.op.as_str() {
         "destroy_guest" | "destroy" => {
@@ -192,13 +219,13 @@ fn render_destructive_preview(
         }
         "delete_snapshot" => format!(
             "DELETE SNAPSHOT '{}' of {target}\n  The snapshot is removed. The guest is untouched.",
-            action.snapname.as_deref().unwrap_or("?")
+            shown(&action.snapname)
         ),
         "rollback_snapshot" => format!(
             "ROLLBACK {target} to snapshot '{}'\n  \
              OVERWRITES the guest's current state. Everything written since that \
              snapshot is lost. This is not a deletion — it is a replacement.{}",
-            action.snapname.as_deref().unwrap_or("?"),
+            shown(&action.snapname),
             if action.start {
                 "\n  The guest will be STARTED after the rollback."
             } else {
@@ -209,22 +236,22 @@ fn render_destructive_preview(
             "DELETE BACKUP '{}' on storage '{}' at node '{}'\n  \
              The archive is removed. A backup cannot be re-created from the guest \
              as it was when the backup was taken.",
-            action.volid.as_deref().unwrap_or("?"),
-            action.storage.as_deref().unwrap_or("?"),
-            action.storage_node.as_deref().unwrap_or("?")
+            shown(&action.volid),
+            shown(&action.storage),
+            shown(&action.storage_node)
         ),
         "delete_iso" => format!(
             "DELETE ISO '{}' on storage '{}' at node '{}'\n  \
              The image is removed. It can be downloaded again.",
-            action.volid.as_deref().unwrap_or("?"),
-            action.storage.as_deref().unwrap_or("?"),
-            action.storage_node.as_deref().unwrap_or("?")
+            shown(&action.volid),
+            shown(&action.storage),
+            shown(&action.storage_node)
         ),
         "restore_backup" => format!(
             "RESTORE {target} from '{}'\n  \
              OVERWRITES the guest with the archive's contents. Unlike a rollback \
              there is no snapshot of the pre-restore state unless one was taken.",
-            action.volid.as_deref().unwrap_or("?")
+            shown(&action.volid)
         ),
         "migrate" => {
             let mode = if action.online {
@@ -239,28 +266,14 @@ fn render_destructive_preview(
             };
             format!(
                 "MIGRATE {target} to node '{}'\n  {mode} migration.{disks}",
-                action.target_node.as_deref().unwrap_or("?")
+                shown(&action.target_node)
             )
         }
         "update_vm_config" => {
-            let rendered = action.config.as_ref().map_or_else(String::new, |config| {
-                config
-                    .iter()
-                    .map(|(key, value)| {
-                        // Cloud-init secrets must not appear in a preview an
-                        // approver reads, or that is printed into audit logs
-                        // and change-set state on disk.
-                        if key.eq_ignore_ascii_case("cipassword") {
-                            format!("{key}=<redacted>")
-                        } else {
-                            format!("{key}={value}")
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            });
+            let rendered = action.config.as_ref().map(render_settings);
+            let rendered = rendered.unwrap_or_default().concat();
             format!(
-                "UPDATE CONFIG {target}\n  Sets: {rendered}\n  \
+                "UPDATE CONFIG {target}\n  Sets:{rendered}\n  \
                  Proxmox merges these into the guest's existing config; keys not listed \
                  here are unchanged.",
             )
@@ -289,7 +302,13 @@ fn render_destructive_preview(
         }
     };
 
-    format!("{body}\n{protected_line}\n{waiver_line}")
+    // Free of names, so that no name can hide which guest this is about.
+    let guest_line = format!(
+        "  guest      {} / vmid {}, node {node}",
+        action.cluster, action.vmid
+    );
+
+    format!("{body}\n{guest_line}\n{protected_line}\n{waiver_line}")
 }
 
 /// Build and validate the action a destructive plan will record.
@@ -1333,6 +1352,25 @@ fn reject_unsafe_vm_config(config: &std::collections::BTreeMap<String, String>) 
              not leave the guest's per-interface firewall unset or disabled -- Proxmox \
              defaults an interface with no 'firewall=' field to off. Change it from the \
              Proxmox UI if a disabled firewall is intended."
+        ));
+    }
+
+    // An approver cannot judge a key or a network that the preview has to hide.
+    let settings = render_settings(config);
+    let shown = preview_text::mask(&settings.concat());
+    if let Some((key, _)) = config.keys().zip(&settings).find(|(key, setting)| {
+        let key = key.to_ascii_lowercase();
+        let must_be_seen = ["sshkeys", "net", "ipconfig"];
+        must_be_seen.iter().any(|start| key.starts_with(start))
+            && !shown
+                .lines()
+                .any(|line| line == setting.trim_start_matches('\n'))
+    }) {
+        return Some(format!(
+            "the preview would have to hide the value of '{}', so the approver could not see it. \
+             Change its wording, for example in the comment of an SSH key, or that of the \
+             other settings.",
+            preview_text::one_line(key)
         ));
     }
 
@@ -5399,13 +5437,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("plan_proxmox_destroy", response)
     }
 
     #[tool(
@@ -5518,13 +5550,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(record.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("get_proxmox_change_set", response)
     }
 
     #[tool(
@@ -5775,13 +5801,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("approve_proxmox_change_set", response)
     }
 
     #[tool(
@@ -6168,7 +6188,8 @@ impl ProxmoxServer {
             Ok(claimed) => claimed,
             Err(error) => {
                 return tool_error(format!(
-                    "apply refused: the change set could not be claimed for apply ({error}).                      Another apply may already hold it. Nothing was sent to the cluster."
+                    "apply refused: the change set could not be claimed for apply ({error}). \
+                     Nothing was sent to the cluster."
                 ));
             }
         };
@@ -6605,13 +6626,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("plan_ha_rule_change", response)
     }
 
     #[tool(
@@ -6672,13 +6687,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(record.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("get_ha_rule_change_set", response)
     }
 
     #[tool(
@@ -6750,13 +6759,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("approve_ha_rule_change", response)
     }
 
     #[tool(
@@ -6904,7 +6907,7 @@ impl ProxmoxServer {
             Err(error) => {
                 return tool_error(format!(
                     "apply refused: the change set could not be claimed for apply ({error}). \
-                     Another apply may already hold it. Nothing was sent to the cluster."
+                     Nothing was sent to the cluster."
                 ));
             }
         };
@@ -7283,13 +7286,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(output.digest),
         };
-
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("plan_restore_new_vmid", response)
     }
 
     #[tool(
@@ -7517,7 +7514,7 @@ impl ProxmoxServer {
             Err(error) => {
                 return tool_error(format!(
                     "apply refused: the change set could not be claimed for apply ({error}). \
-                     Another apply may already hold it. Nothing was sent to the cluster."
+                     Nothing was sent to the cluster."
                 ));
             }
         };
@@ -7731,20 +7728,13 @@ impl ProxmoxServer {
         Parameters(args): Parameters<firewall_change_set::PlanFirewallArgs>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        use change_set::ChangeSetResponse;
-
         let caller = Self::caller(&context);
         let prepared = match self.prepare_firewall_plan(&args, caller.as_ref()).await {
             Ok(prepared) => prepared,
             Err(error) => return *error,
         };
         match self.record_firewall_plan(prepared).await {
-            Ok(response) => tool_result(
-                Ok::<ChangeSetResponse, String>(response),
-                ResultFormat::PrettyJson,
-                RESULT_LIMITS,
-                OutputRedaction::Apply,
-            ),
+            Ok(response) => preview_text::change_set_result("plan_firewall_change", response),
             Err(error) => *error,
         }
     }
@@ -7796,12 +7786,7 @@ impl ProxmoxServer {
             preview: preview_text,
             expected_digest: Some(record.digest),
         };
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("get_firewall_change_set", response)
     }
 
     #[tool(
@@ -7904,12 +7889,7 @@ impl ProxmoxServer {
             preview: preview.artifact.clone(),
             expected_digest: Some(output.digest),
         };
-        tool_result(
-            Ok::<_, String>(response),
-            ResultFormat::PrettyJson,
-            RESULT_LIMITS,
-            OutputRedaction::Apply,
-        )
+        preview_text::change_set_result("approve_firewall_change", response)
     }
 
     #[tool(
@@ -8468,7 +8448,7 @@ impl ProxmoxServer {
             Err(error) => {
                 return tool_error(format!(
                     "apply refused: the change set could not be claimed for apply ({error}). \
-                     Another apply may already hold it. Nothing was sent to the cluster."
+                     Nothing was sent to the cluster."
                 ));
             }
         };

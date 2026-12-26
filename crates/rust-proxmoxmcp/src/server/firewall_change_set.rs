@@ -1171,8 +1171,8 @@ fn push_proposed(lines: &mut Vec<String>, action: &FirewallAction) {
         lines.push(format!("  nomatch {nomatch}"));
     }
     if let Some(comment) = action.comment.as_deref() {
-        let redacted = mecmcp_redact::redact_text(comment);
-        lines.push(format!("  comment {redacted}"));
+        let comment = super::preview_text::one_line(comment);
+        lines.push(format!("  comment {comment}"));
     }
     if let Some(digest) = action.digest.as_deref() {
         lines.push(format!("  digest  {digest}"));
@@ -1253,7 +1253,7 @@ fn addressed_entry(action: &FirewallAction, observed: &ObservedFirewall) -> Opti
 fn redact_json(value: &Value) -> String {
     let mut copy = value.clone();
     super::redact_free_text_fields(&mut copy);
-    serde_json::to_string(&copy).unwrap_or_else(|_| "<unreadable>".to_owned())
+    super::preview_text::definition(&copy)
 }
 
 #[cfg(test)]
