@@ -6188,7 +6188,8 @@ impl ProxmoxServer {
             Ok(claimed) => claimed,
             Err(error) => {
                 return tool_error(format!(
-                    "apply refused: the change set could not be claimed for apply ({error}).                      Another apply may already hold it. Nothing was sent to the cluster."
+                    "apply refused: the change set could not be claimed for apply ({error}). \
+                     Nothing was sent to the cluster."
                 ));
             }
         };
@@ -6906,7 +6907,7 @@ impl ProxmoxServer {
             Err(error) => {
                 return tool_error(format!(
                     "apply refused: the change set could not be claimed for apply ({error}). \
-                     Another apply may already hold it. Nothing was sent to the cluster."
+                     Nothing was sent to the cluster."
                 ));
             }
         };
@@ -7513,7 +7514,7 @@ impl ProxmoxServer {
             Err(error) => {
                 return tool_error(format!(
                     "apply refused: the change set could not be claimed for apply ({error}). \
-                     Another apply may already hold it. Nothing was sent to the cluster."
+                     Nothing was sent to the cluster."
                 ));
             }
         };
@@ -8447,7 +8448,7 @@ impl ProxmoxServer {
             Err(error) => {
                 return tool_error(format!(
                     "apply refused: the change set could not be claimed for apply ({error}). \
-                     Another apply may already hold it. Nothing was sent to the cluster."
+                     Nothing was sent to the cluster."
                 ));
             }
         };

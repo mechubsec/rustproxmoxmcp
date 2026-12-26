@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lines such as `protected  no`.
 - `update_vm_config` refuses an `sshkeys`, `netN` or `ipconfigN` value that the preview would have
   to hide. The data of an SSH public key is always shown.
+- An approval ends after one hour. It never expired, so an approved change could be applied at any
+  later time. An approval given by `--lab-mode` no longer works once lab mode is off. Plan such
+  a change again.
 - Every guest preview has a `guest` line with the cluster, vmid and node, which a guest or
   snapshot name cannot hide.
 
