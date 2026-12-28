@@ -186,7 +186,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Conformance
-        uses: mechubsec/mecmcp/packaging/conformance@85090da5e657de9c139ce435e030a411e1a1f800
+        uses: mechubsec/mecmcp/packaging/conformance@1686feb95e6c351474426d08f775effd904a0dc6
         with:
           staging: staging
           manifest: staging/conformance.toml
