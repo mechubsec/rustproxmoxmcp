@@ -79,4 +79,4 @@ Please don't open a public issue for a security vulnerability — see [SECURITY.
 
 ## Fixtures and test data
 
-Never commit real cluster endpoints, API token IDs/secrets, VMIDs tied to real infrastructure, or any other real device data — synthetic or sanitized fixtures and examples only (see the placeholder `pve3.example.org` style already used in `README.md` and `packaging/examples/`). If you find real data already committed anywhere in this repo, don't add to it — report it privately instead (see [SECURITY.md](SECURITY.md)).
+Never commit real cluster endpoints, API token IDs/secrets, VMIDs tied to real infrastructure, or any other real device data — synthetic or sanitized fixtures and examples only (see the placeholder `pve3.example.org` style already used in `docs/reference.md` and `packaging/examples/`). If you find real data already committed anywhere in this repo, don't add to it — report it privately instead (see [SECURITY.md](SECURITY.md)).

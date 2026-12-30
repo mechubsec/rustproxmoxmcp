@@ -129,7 +129,7 @@ anything. Then read and report:
   (`127.0.0.1:30031`), plaintext, tokens required, so it starts as installed.
   Public exposure (host/origin, TLS) is a separate drop-in example,
   `packaging/systemd/public-exposure.conf.example`. Report that.
-- The README sections "Change control", "Authorization model" and "The
+- The [reference](../docs/reference.md) sections "Change control", "Authorization model" and "The
   Proxmox-side token: least privilege, not `root@pam`". Summarize them.
 - The token scope you intend to mint (see step 4).
 
@@ -159,7 +159,7 @@ Ask once, with a recommended default for each:
    token-secret file themselves. Prefer `token_secret_file` to
    `token_secret_env`.
 4. **The Proxmox-side API token.** Create a dedicated non-root user and the
-   least-privilege `ProxmoxMcp` role from the README section "The Proxmox-side
+   least-privilege `ProxmoxMcp` role from the [reference](../docs/reference.md) section "The Proxmox-side
    token: least privilege, not `root@pam`". Never `root@pam`. The user runs the
    `pveum` commands and keeps the printed secret; you never see it. For a
    read-only deployment the audit privileges (`VM.Audit`, `Sys.Audit`,
@@ -178,9 +178,9 @@ Safety defaults you must keep and state to the user:
 
 - Destructive work goes through `plan_proxmox_destroy`, then approve, then
   apply; a second principal approves.
-- **`--lab-mode` overrides protection as well as approval.** On a lab-mode
-  server a *protected* guest is approved on creation with no second principal.
-  Never pass it, and never against production clusters.
+- **`--lab-mode` turns off two-person approval.** With `--protectedtag` it also
+  overrides guest protection. Pass neither, and never against production
+  clusters.
 - There is no waiver tool and no `force` argument; `--waivers-file` is an
   operator-owned file. Do not create one as part of the install.
 - Never plan, approve or apply anything as part of the install.

@@ -82,7 +82,7 @@ references a **separate secret file** per cluster via `token_secret_file`:
 `token_id` is a dedicated, non-root Proxmox user carrying a purpose-built
 least-privilege role — never `root@pam`, which bypasses Proxmox's ACL system
 entirely and so cannot be constrained by anything in this file. See
-[README § The Proxmox-side token: least privilege, not `root@pam`](../README.md#the-proxmox-side-token-least-privilege-not-rootpam)
+[Reference § The Proxmox-side token: least privilege, not `root@pam`](reference.md#the-proxmox-side-token-least-privilege-not-rootpam)
 for the exact `pveum` commands and the privilege-to-tool mapping.
 
 **`token_secret_file` must be the in-container path**, not the host path. The
@@ -108,7 +108,7 @@ minted without `--guests` cannot use guest-addressed tools. Grant that with
 
 If this token will call `approve_proxmox_change_set`, add `--actor-type
 human`: the server refuses approvals from any token whose actor type is
-`agent` or unset. See [README § Change control](../README.md#change-control).
+`agent` or unset. See [Reference § Change control](reference.md#change-control).
 
 Then lock the modes down:
 
@@ -144,8 +144,8 @@ image first (RepoDigests is empty if the image has not been pulled), then captur
 the complete pinned reference:
 
 ```bash
-docker pull ghcr.io/mechubsec/rustproxmoxmcp:0.10.0
-image=$(docker inspect ghcr.io/mechubsec/rustproxmoxmcp:0.10.0 \
+docker pull ghcr.io/mechubsec/rustproxmoxmcp:1.2.1
+image=$(docker inspect ghcr.io/mechubsec/rustproxmoxmcp:1.2.1 \
     --format '{{index .RepoDigests 0}}')
 ```
 
@@ -158,14 +158,17 @@ whatever that tag points at today, which may be different bytes.
 **Verify the signature before running it.** Every image pushed by the
 `Release image` workflow is signed keylessly with
 [cosign](https://github.com/sigstore/cosign) via GitHub Actions OIDC — no key
-pair exists anywhere. Verification pins the signing identity to that exact
-workflow, so a signature from anywhere else (a fork, a different repo, a local
+pair exists anywhere. The signing itself runs in the shared `mecmcp` workflow, so
+verification pins that workflow, this repository and the release tag. A signature from anywhere else (a fork, a different repo, a local
 build) fails:
 
 ```bash
 cosign verify \
-  --certificate-identity-regexp '^https://github\.com/mechubsec/rustproxmoxmcp/\.github/workflows/release-image\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/main)$' \
-  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-release-image\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository mechubsec/rustproxmoxmcp \
+  --certificate-github-workflow-trigger push \
+  --certificate-github-workflow-ref refs/tags/v1.2.1 \
   "$image"
 ```
 
