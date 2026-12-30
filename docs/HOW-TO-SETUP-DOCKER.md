@@ -144,8 +144,8 @@ image first (RepoDigests is empty if the image has not been pulled), then captur
 the complete pinned reference:
 
 ```bash
-docker pull ghcr.io/mechubsec/rustproxmoxmcp:0.10.0
-image=$(docker inspect ghcr.io/mechubsec/rustproxmoxmcp:0.10.0 \
+docker pull ghcr.io/mechubsec/rustproxmoxmcp:1.2.1
+image=$(docker inspect ghcr.io/mechubsec/rustproxmoxmcp:1.2.1 \
     --format '{{index .RepoDigests 0}}')
 ```
 
@@ -158,14 +158,17 @@ whatever that tag points at today, which may be different bytes.
 **Verify the signature before running it.** Every image pushed by the
 `Release image` workflow is signed keylessly with
 [cosign](https://github.com/sigstore/cosign) via GitHub Actions OIDC — no key
-pair exists anywhere. Verification pins the signing identity to that exact
-workflow, so a signature from anywhere else (a fork, a different repo, a local
+pair exists anywhere. The signing itself runs in the shared `mecmcp` workflow, so
+verification pins that workflow, this repository and the release tag. A signature from anywhere else (a fork, a different repo, a local
 build) fails:
 
 ```bash
 cosign verify \
-  --certificate-identity-regexp '^https://github\.com/mechubsec/rustproxmoxmcp/\.github/workflows/release-image\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/main)$' \
-  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-release-image\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository mechubsec/rustproxmoxmcp \
+  --certificate-github-workflow-trigger push \
+  --certificate-github-workflow-ref refs/tags/v1.2.1 \
   "$image"
 ```
 
