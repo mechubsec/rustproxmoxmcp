@@ -1,9 +1,9 @@
 # How to set up a rust-proxmoxmcp LXC from scratch
 
 Builds one Proxmox LXC running `rust-proxmoxmcp`, in either **lab mode** or
-**two-person** mode. Written from a rebuild performed on 2026-09-07, not from
-memory: every command here was run, and the two failures that occurred are in
-[Troubleshooting](#troubleshooting) with their exact error text.
+**two-person** mode. Written from a rebuild performed on 2026-09-07. The download,
+configuration and credential steps have changed since then and have not been
+re-run on Proxmox.
 
 Two rigs are normally built as a pair, because they test different things:
 
@@ -22,9 +22,10 @@ with no second principal, but a protected guest is still refused. Add
 You need:
 
 - A Proxmox node, a container template, and a free VMID and IP.
-- **The credentials the server will use.** Four files: `clusters.json`,
-  `tokens.json`, `mcp-rig.secret`, and a per-cluster token file in
-  `secrets/<cluster>.token`. The token store lives at
+- `curl` and [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/)
+  on the machine that downloads the release.
+- **The credentials the server will use.** `clusters.json`, `tokens.json`, and a
+  per-cluster token file in `secrets/<cluster>.token`. The token store lives at
   `/var/lib/proxmoxmcp/tokens.json` by default (or
   `/etc/proxmoxmcp/tokens.json` on pre-0.9.0 rigs, a legacy fallback the runtime
   still recognizes). Building the container is the easy part; these are the part
@@ -38,49 +39,33 @@ pveam list local | grep debian-13
 # local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst
 ```
 
-## 1. Get a binary that will actually run
+## 1. Download and verify the release
 
-**Do not `cargo build --release` on your workstation and copy the binary in.**
-glibc is forward-incompatible: a binary linked against a newer glibc will not
-start on an older one, and it fails at service start with a loader error *after*
-the old binary has been replaced — an outage, not a build failure.
-
-Take the binary from the release image, which CI builds against the right glibc,
-and place it where the packager looks:
+On the Proxmox node (or elsewhere, then copy the tarball to the node):
 
 ```bash
-mkdir -p target/release
-docker create --name px ghcr.io/mechubsec/rustproxmoxmcp:0.10.0
-docker cp px:/usr/local/bin/rust-proxmoxmcp target/release/rust-proxmoxmcp
-docker rm px
-chmod 0755 target/release/rust-proxmoxmcp
+tarball=rust-proxmoxmcp_1.2.1_amd64.tar.gz
+for f in $tarball $tarball.sha256 $tarball.cosign.bundle; do
+  curl -fsSLO https://github.com/mechubsec/rustproxmoxmcp/releases/download/v1.2.1/$f
+done
+sha256sum -c $tarball.sha256
+cosign verify-blob \
+  --certificate-identity-regexp '^https://github\.com/mechubsec/mecmcp/\.github/workflows/reusable-sign-release-tarball\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-github-workflow-repository mechubsec/rustproxmoxmcp \
+  --certificate-github-workflow-trigger release \
+  --certificate-github-workflow-ref refs/tags/v1.2.1 \
+  --bundle $tarball.cosign.bundle $tarball
 ```
 
-No docker? On the Proxmox host, `skopeo` is available:
+Continue only if both checks pass.
 
-```bash
-skopeo copy docker://ghcr.io/mechubsec/rustproxmoxmcp:0.10.0 dir:/tmp/img
-```
+## 2. What is in the package
 
-Then find the layer containing `usr/local/bin/rust-proxmoxmcp` and untar it
-into `target/release/rust-proxmoxmcp`.
-
-## 2. Assemble the install package
-
-`scripts/package-lxc.sh` writes `dist/rust-proxmoxmcp_<version>_<arch>.tar.gz`
-and a `.sha256` sidecar. The version comes from the crate manifest.
-
-```bash
-PROXMOXMCP_PACKAGE_SKIP_BUILD=1 ./scripts/package-lxc.sh
-```
-
-Omit `PROXMOXMCP_PACKAGE_SKIP_BUILD` only when this machine's toolchain is the
-one that should build the binary. The extracted directory is the versioned
-package root. The binary sits at that root, not under `bin/` or
-`usr/local/bin`, because that is where `packaging/lxc/install.sh` looks for it:
+The archive root is one versioned directory:
 
 ```
-rust-proxmoxmcp_<version>_<arch>/
+rust-proxmoxmcp_1.2.1_amd64/
   rust-proxmoxmcp
   packaging/systemd/rust-proxmoxmcp.service
   packaging/systemd/rust-proxmoxmcp.sysusers
@@ -91,8 +76,10 @@ rust-proxmoxmcp_<version>_<arch>/
   packaging/lxc/install.sh
 ```
 
-The installer is `#!/bin/sh`, not bash. Invoke it as `bash ./packaging/lxc/install.sh`
-(or `sh`) from the extracted directory.
+The installer is `#!/bin/sh`. Run it from the extracted directory.
+
+To package an unreleased commit instead, use `scripts/package-lxc.sh`. The binary
+must be built against Debian 13's glibc or older: a newer one does not start.
 
 ## 3. Create the container
 
@@ -121,8 +108,8 @@ guest as safe to destroy, and the fleet's own safety rules key on it.
 ## 4. Install
 
 ```bash
-pct push 616 dist/rust-proxmoxmcp_0.10.0_amd64.tar.gz /tmp/pkg.tar.gz
-pct exec 616 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rust-proxmoxmcp_0.10.0_amd64 && bash ./packaging/lxc/install.sh'
+pct push 616 rust-proxmoxmcp_1.2.1_amd64.tar.gz /tmp/pkg.tar.gz
+pct exec 616 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rust-proxmoxmcp_1.2.1_amd64 && bash ./packaging/lxc/install.sh'
 ```
 
 `install.sh` creates the `proxmoxmcp` service user, installs the binary and the
@@ -131,14 +118,17 @@ configuration, and it says so.
 
 ## 5. Configuration and credentials
 
-**This server needs FOUR files**, and a missing one costs a restart each:
+The server reads these files, and a missing one can cost a restart each:
 
 ```
 /etc/proxmoxmcp/clusters.json
 /var/lib/proxmoxmcp/tokens.json
-/etc/proxmoxmcp/mcp-rig.secret
 /etc/proxmoxmcp/secrets/<cluster>.token
+/etc/proxmoxmcp/audit-hmac.key      # generated by install.sh
 ```
+
+When rebuilding, restore the old `audit-hmac.key` too: a new key breaks
+verification of earlier audit records.
 
 The token store's canonical location is `/var/lib/proxmoxmcp/tokens.json` (the
 installer seeds an empty store there). The runtime still recognizes
@@ -147,27 +137,30 @@ canonical store does not exist**. Restoring to the wrong path produces an empty
 token store: the service loads the seeded canonical file and rejects every
 existing bearer token.
 
-Two real failures happened here during the rebuild this document is written from:
+One real failure happened here during the 2026-09-07 rebuild: the service started
+cleanly but rejected every bearer token with no file error, because the real
+`tokens.json` was restored to `/etc/proxmoxmcp/tokens.json` while `install.sh`
+had already seeded an empty store at `/var/lib/proxmoxmcp/tokens.json`. The
+canonical store exists, so it shadows the legacy path: the runtime never falls
+back to `/etc`, and the server loads zero tokens.
 
-1. `configuration error: file /etc/proxmoxmcp/mcp-rig.secret: No such file or directory`
-   — that file was not restored.
-2. The service started cleanly but rejected every bearer token with no file
-   error, because the real `tokens.json` was restored to
-   `/etc/proxmoxmcp/tokens.json` while `install.sh` had already seeded an empty
-   store at `/var/lib/proxmoxmcp/tokens.json`. The canonical store exists, so it
-   shadows the legacy path — the runtime never falls back to `/etc`, and the
-   server loads zero tokens.
-
-**Read the drop-in first to learn where it expects each file**, rather than
-assuming a default location. Restore everything before the first start.
+Restore everything before the first start.
 
 Place the credentials:
 
 ```bash
 pct push 616 clusters.json        /etc/proxmoxmcp/clusters.json
 pct push 616 tokens.json          /var/lib/proxmoxmcp/tokens.json
-pct push 616 mcp-rig.secret       /etc/proxmoxmcp/mcp-rig.secret
 pct push 616 example-cluster.token /etc/proxmoxmcp/secrets/example-cluster.token
+```
+
+On a new rig you have no `tokens.json` to restore: skip that push and, after the
+ownership step below, mint a token (it is printed once):
+
+```bash
+pct exec 616 -- runuser -u proxmoxmcp -- rust-proxmoxmcp token add \
+    --tokens-file /var/lib/proxmoxmcp/tokens.json \
+    --name my-client --devices '*' --tools '*' --guests '*' --actions read
 ```
 
 Then fix ownership and modes. **Do this for every credential file at once.** The
@@ -176,17 +169,13 @@ checks them one at a time — so getting this wrong costs you one restart per fi
 
 ```bash
 pct exec 616 -- bash -lc '
-    install -d -o proxmoxmcp -g proxmoxmcp -m 0700 /etc/proxmoxmcp/secrets
-    chown -R proxmoxmcp:proxmoxmcp /etc/proxmoxmcp
-    chown -R proxmoxmcp:proxmoxmcp /var/lib/proxmoxmcp
-    for f in clusters.json mcp-rig.secret secrets/*.token; do
-        [ -f "/etc/proxmoxmcp/$f" ] && chmod 0600 "/etc/proxmoxmcp/$f"
-    done
-    [ -f /var/lib/proxmoxmcp/tokens.json ] && chmod 0600 /var/lib/proxmoxmcp/tokens.json
+    cd /etc/proxmoxmcp
+    chown proxmoxmcp:proxmoxmcp clusters.json audit-hmac.key secrets/*.token /var/lib/proxmoxmcp/tokens.json
+    chmod 0600 clusters.json audit-hmac.key secrets/*.token /var/lib/proxmoxmcp/tokens.json
 '
 ```
 
-All four files must be 0600 and owned by `proxmoxmcp`.
+All of these files must be 0600 and owned by `proxmoxmcp`.
 
 ## 6. The site drop-in
 
@@ -221,7 +210,9 @@ ExecStart=/usr/local/bin/rust-proxmoxmcp \
     --allowed-origin http://127.0.0.1:30031 \
     --audit-format json \
     --audit-log-file /var/lib/proxmoxmcp/audit.jsonl \
-    --audit-journald
+    --audit-journald \
+    --audit-redact devices=hmac \
+    --audit-hmac-key-file /etc/proxmoxmcp/audit-hmac.key
 ```
 
 The empty `ExecStart=` is required: it clears the shipped one before setting a
@@ -329,6 +320,7 @@ stopped container's filesystem without starting it:
 
 ```bash
 pct mount 616
+mkdir -p -m 700 /root/backup-616
 cp -a /var/lib/lxc/616/rootfs/etc/proxmoxmcp           /root/backup-616/etc-proxmoxmcp
 cp -a /var/lib/lxc/616/rootfs/var/lib/proxmoxmcp      /root/backup-616/var-lib-proxmoxmcp
 cp -a /var/lib/lxc/616/rootfs/etc/systemd/system/rust-proxmoxmcp.service.d /root/backup-616/
@@ -347,13 +339,8 @@ reconfiguring every client that talks to this rig.
 
 ## Troubleshooting
 
-Both of these were hit during the rebuild this document is written from.
-
-**`configuration error: file /etc/proxmoxmcp/mcp-rig.secret: No such file or directory`**  
-That file was not restored. Step 5 names all four required files. Missing even
-one prevents startup.
-
 **Service starts cleanly but rejects every bearer token, no file error**  
+Hit during the 2026-09-07 rebuild.  
 The token store was restored to `/etc/proxmoxmcp/tokens.json`, but `install.sh`
 seeded an empty store at `/var/lib/proxmoxmcp/tokens.json`. The canonical store
 exists, so it shadows the legacy `/etc` path — the runtime never falls back, and
