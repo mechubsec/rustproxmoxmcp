@@ -46,7 +46,7 @@ tar xzf $tarball && cd rust-proxmoxmcp_1.2.1_amd64
 install -m 0600 -o proxmoxmcp -g proxmoxmcp /dev/null /etc/proxmoxmcp/secrets/pve3.token
 ```
 
-Put the Proxmox token secret in that file. Edit `/etc/proxmoxmcp/clusters.json`: set `endpoint`, `token_id` and your own `protected_vmids`, and for a private CA add `ca_pem_path`. The shipped unit only reaches loopback, link-local and private addresses. Then mint a read-only token (it is printed once) and start the service:
+Put the Proxmox token secret in that file. Edit `/etc/proxmoxmcp/clusters.json`: set `endpoint`, `token_id` and your own `protected_vmids`, and for a private CA add `ca_pem_path`. The shipped unit allows only loopback, link-local and private addresses, but systemd can't enforce that in an unprivileged LXC. The installer's `egress filter` line tells you which you have; see [egress filtering](docs/reference.md#egress-filtering). Then mint a read-only token (it is printed once) and start the service:
 
 ```bash
 runuser -u proxmoxmcp -- rust-proxmoxmcp token add --tokens-file /var/lib/proxmoxmcp/tokens.json \
