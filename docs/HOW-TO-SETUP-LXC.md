@@ -170,12 +170,12 @@ checks them one at a time — so getting this wrong costs you one restart per fi
 ```bash
 pct exec 616 -- bash -lc '
     cd /etc/proxmoxmcp
-    chown proxmoxmcp:proxmoxmcp clusters.json secrets/*.token /var/lib/proxmoxmcp/tokens.json
-    chmod 0600 clusters.json secrets/*.token /var/lib/proxmoxmcp/tokens.json
+    chown proxmoxmcp:proxmoxmcp clusters.json audit-hmac.key secrets/*.token /var/lib/proxmoxmcp/tokens.json
+    chmod 0600 clusters.json audit-hmac.key secrets/*.token /var/lib/proxmoxmcp/tokens.json
 '
 ```
 
-These files and `audit-hmac.key` must be 0600 and owned by `proxmoxmcp`.
+All of these files must be 0600 and owned by `proxmoxmcp`.
 
 ## 6. The site drop-in
 
