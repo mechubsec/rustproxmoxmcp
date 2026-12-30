@@ -82,7 +82,7 @@ references a **separate secret file** per cluster via `token_secret_file`:
 `token_id` is a dedicated, non-root Proxmox user carrying a purpose-built
 least-privilege role — never `root@pam`, which bypasses Proxmox's ACL system
 entirely and so cannot be constrained by anything in this file. See
-[README § The Proxmox-side token: least privilege, not `root@pam`](../README.md#the-proxmox-side-token-least-privilege-not-rootpam)
+[Reference § The Proxmox-side token: least privilege, not `root@pam`](reference.md#the-proxmox-side-token-least-privilege-not-rootpam)
 for the exact `pveum` commands and the privilege-to-tool mapping.
 
 **`token_secret_file` must be the in-container path**, not the host path. The
@@ -108,7 +108,7 @@ minted without `--guests` cannot use guest-addressed tools. Grant that with
 
 If this token will call `approve_proxmox_change_set`, add `--actor-type
 human`: the server refuses approvals from any token whose actor type is
-`agent` or unset. See [README § Change control](../README.md#change-control).
+`agent` or unset. See [Reference § Change control](reference.md#change-control).
 
 Then lock the modes down:
 
