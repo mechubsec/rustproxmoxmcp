@@ -2999,6 +2999,7 @@ impl ProxmoxServer {
             DestructiveAttempt, Override, destructive_allowed, protection_of,
         };
 
+        self.index.invalidate_cluster(cluster);
         match self.index.resolve(client, cluster, owner_vmid).await {
             Ok(owner_guest) => {
                 if !grant.allows_guest(owner_guest.facts()) {
@@ -3052,12 +3053,6 @@ impl ProxmoxServer {
         }
     }
 
-    /// Stage 1 + stage 2 authorization for a low-tier guest call.
-    ///
-    /// Shared by the additive tools, which need the same gate as the
-    /// lifecycle verbs but no verb dispatch. Interruption is derived from the
-    /// tool name inside `Intent::low`, so an additive tool cannot accidentally
-    /// be treated as interrupting or vice versa.
     /// Authorize an operation that names a VMID which does not exist yet.
     ///
     /// [`Self::authorize_low`] cannot serve this: it resolves the guest, and
@@ -3241,21 +3236,14 @@ impl ProxmoxServer {
         None
     }
 
-    /// As [`Self::authorize_low`], but the caller supplies whether this
-    /// specific call interrupts the guest rather than letting `Intent::low`
-    /// derive it from the tool name.
+    /// Stage 1 + stage 2 authorization for a low-tier guest call.
     ///
-    /// Only `create_backup` needs this: whether a backup interrupts the guest
-    /// depends on its `mode` argument (`tier::backup_interrupts`), not on the
-    /// tool name, so `Intent::low_with_override`'s tool-name-derived
-    /// `interrupts` would be wrong for `mode: "stop"`. Every other caller
-    /// passes `None` and gets the tool-name-derived answer unchanged.
-    async fn authorize_low_with_interrupts(
+    /// Shared by the low-tier tools that need no lifecycle verb dispatch.
+    async fn authorize_low(
         &self,
         tool: &'static str,
         args: &GuestArgs,
         context: &RequestContext<RoleServer>,
-        interrupts_override: Option<bool>,
     ) -> Result<rust_proxmoxmcp_core::AuthorizedGuest, Box<CallToolResult>> {
         use rust_proxmoxmcp_core::protect::{
             DestructiveAttempt, Override, destructive_allowed, protection_of,
@@ -3271,16 +3259,8 @@ impl ProxmoxServer {
         let grant = resolve_grant(caller.as_ref())?;
 
         // A protection tag added inside the resolve cache's TTL must be seen
-        // before an interrupting call acts on it, same as `plan_destroy` and
-        // `authorize_ha_rule_guests` drop the cache ahead of their resolve.
-        // A non-interrupting low call (`create_snapshot`, `clone_vm`, ...)
-        // does not take the guest out of service, so it keeps the cached
-        // answer.
-        let interrupts = interrupts_override
-            .unwrap_or_else(|| rust_proxmoxmcp_core::tier::interrupts_service(tool));
-        if interrupts {
-            self.index.invalidate_cluster(&args.cluster);
-        }
+        // before anything changes the guest.
+        self.index.invalidate_cluster(&args.cluster);
 
         // A resolve failure here is not surfaced directly: doing so would
         // tell an out-of-scope caller "not found" before the scope check
@@ -3313,31 +3293,16 @@ impl ProxmoxServer {
         );
         let override_applies = !matches!(override_, Override::None);
 
-        let mut intent = Intent::low_with_override(tool, override_applies);
-        if let Some(interrupts) = interrupts_override {
-            intent.interrupts = interrupts;
-        }
-
         self.index
-            .authorize(client, &args.cluster, args.vmid, &grant, intent)
+            .authorize(
+                client,
+                &args.cluster,
+                args.vmid,
+                &grant,
+                Intent::low(override_applies),
+            )
             .await
             .map_err(|error| Box::new(tool_error(error)))
-    }
-
-    /// Stage 1 + stage 2 authorization for a low-tier guest call, with
-    /// interruption derived from the tool name via `Intent::low`.
-    ///
-    /// A thin wrapper over [`Self::authorize_low_with_interrupts`] for every
-    /// caller except `create_backup`, whose interruption depends on its
-    /// `mode` argument rather than its tool name.
-    async fn authorize_low(
-        &self,
-        tool: &'static str,
-        args: &GuestArgs,
-        context: &RequestContext<RoleServer>,
-    ) -> Result<rust_proxmoxmcp_core::AuthorizedGuest, Box<CallToolResult>> {
-        self.authorize_low_with_interrupts(tool, args, context, None)
-            .await
     }
 
     /// Serve one low-tier lifecycle verb.
@@ -3375,13 +3340,8 @@ impl ProxmoxServer {
         };
 
         // A protection tag added inside the resolve cache's TTL must be seen
-        // before an interrupting verb acts on it, same as `plan_destroy` and
-        // `authorize_ha_rule_guests` drop the cache ahead of their resolve.
-        // `start_vm`/`start_container` are additive, not disruptive, and keep
-        // the cached answer.
-        if rust_proxmoxmcp_core::tier::interrupts_service(tool) {
-            self.index.invalidate_cluster(&args.cluster);
-        }
+        // before anything changes the guest.
+        self.index.invalidate_cluster(&args.cluster);
 
         // Resolve first so protection can be computed before authorization,
         // exactly as the destroy path does: a waiver or lab mode has to be
@@ -3402,9 +3362,8 @@ impl ProxmoxServer {
             .expect("time")
             .as_secs();
 
-        // Reuses the destroy path's override rules. An interrupting call is not
-        // destructive, but the question a waiver answers is the same one:
-        // may this protected guest be disrupted right now?
+        // Reuses the destroy path's override rules. The question a waiver
+        // answers is the same one: may this protected guest be changed now?
         let override_ = destructive_allowed(
             &protection,
             &self.waivers,
@@ -3426,7 +3385,7 @@ impl ProxmoxServer {
                 &args.cluster,
                 args.vmid,
                 &grant,
-                Intent::low_with_override(tool, override_applies),
+                Intent::low(override_applies),
             )
             .await
         {
@@ -4051,7 +4010,10 @@ impl ProxmoxServer {
         .await
     }
 
-    #[tool(name = "start_vm", description = "Start a stopped QEMU guest.")]
+    #[tool(
+        name = "start_vm",
+        description = "Start a stopped QEMU guest. Refused on a protected guest."
+    )]
     async fn start_vm(
         &self,
         Parameters(args): Parameters<GuestArgs>,
@@ -4121,7 +4083,10 @@ impl ProxmoxServer {
         .await
     }
 
-    #[tool(name = "start_container", description = "Start a stopped LXC guest.")]
+    #[tool(
+        name = "start_container",
+        description = "Start a stopped LXC guest. Refused on a protected guest."
+    )]
     async fn start_container(
         &self,
         Parameters(args): Parameters<GuestArgs>,
@@ -4174,7 +4139,7 @@ impl ProxmoxServer {
 
     #[tool(
         name = "create_snapshot",
-        description = "Take a snapshot of one guest. Additive, so permitted on a protected guest."
+        description = "Take a snapshot of one guest. Refused on a protected guest."
     )]
     async fn create_snapshot(
         &self,
@@ -4235,10 +4200,8 @@ impl ProxmoxServer {
 
     #[tool(
         name = "create_backup",
-        description = "Back up one guest with vzdump. mode: \"snapshot\" (default) is additive and \
-                        permitted on a protected guest; \"suspend\" and \"stop\" take the guest out \
-                        of service for the duration of the backup and are refused on a protected \
-                        guest exactly like stop_vm."
+        description = "Back up one guest with vzdump. mode: \"snapshot\" (default), \"suspend\" \
+                        or \"stop\". Refused on a protected guest in every mode."
     )]
     async fn create_backup(
         &self,
@@ -4258,7 +4221,7 @@ impl ProxmoxServer {
         };
         let interrupts = rust_proxmoxmcp_core::tier::backup_interrupts(&args.mode);
         let authorized = match self
-            .authorize_low_with_interrupts("create_backup", &guest_args, &context, Some(interrupts))
+            .authorize_low("create_backup", &guest_args, &context)
             .await
         {
             Ok(authorized) => authorized,
@@ -4323,15 +4286,13 @@ impl ProxmoxServer {
 
     #[tool(
         name = "clone_vm",
-        description = "Clone a guest into a new VMID. Additive, so permitted on a protected source."
+        description = "Clone a guest into a new VMID. Refused on a protected source."
     )]
     async fn clone_vm(
         &self,
         Parameters(args): Parameters<CloneArgs>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        use rust_proxmoxmcp_core::protect::creation_allowed;
-
         let guest_args = GuestArgs {
             cluster: args.cluster.clone(),
             vmid: args.vmid,
@@ -4346,34 +4307,13 @@ impl ProxmoxServer {
             Err(result) => return *result,
         };
 
-        // The destination must be inside the caller's guest grant.
-        //
-        // `authorize_low` above checked the *source*; nothing has looked at
-        // `newid`. Without this a token scoped to `vmid:600-699` could clone
-        // 606 into 800 — creating a guest outside the range it was granted,
-        // and probing which VMIDs are free while doing it.
-        let grant = match resolve_grant(Self::caller(&context).as_ref()) {
-            Ok(grant) => grant,
-            Err(result) => return *result,
-        };
-        if !grant.allows_new_vmid(args.newid) {
-            return tool_error(format!(
-                "caller scope does not admit vmid {} as a clone destination",
-                args.newid
-            ));
-        }
-
-        // And it must not be a protected pin. The protection union is evaluated
-        // against a resolved guest, so it has nothing to say about a VMID that
-        // does not exist yet. A pinned VMID is pinned because something is
-        // expected to live there; letting a clone claim it means the real guest
-        // has nowhere to go and the next delete against that number protects
-        // the wrong thing.
-        if !creation_allowed(&client.cluster(), args.newid) {
-            return tool_error(format!(
-                "vmid {} is a protected pin in cluster {}; a clone may not claim it",
-                args.newid, args.cluster
-            ));
+        // `authorize_low` above checked the *source*; the destination is a
+        // creation and gets the same checks `create_vm` does.
+        if let Err(result) = self
+            .authorize_creation("clone_vm", &args.cluster, args.newid, &context)
+            .await
+        {
+            return *result;
         }
 
         // Direct-commit tools run immediately with no change-set approval.
@@ -5595,6 +5535,9 @@ impl ProxmoxServer {
         // should get.
 
         let coordinator = self.coordinator.clone();
+
+        // See a `protected` tag added since the plan.
+        self.index.invalidate_cluster(&args.cluster);
 
         let device = format!("{}/{}", args.cluster, args.vmid);
         let record = match coordinator.change_set(&args.change_set_id, &device).await {

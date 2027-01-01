@@ -17,7 +17,7 @@ use crate::grant::ProxmoxAction;
 /// destroys nothing, even though it takes a guest out of service. Whether a
 /// tool interrupts service is a separate question, answered by
 /// [`interrupts_service`], because the two drive different controls — the tier
-/// drives the grant action, interruption drives protection.
+/// drives the grant action, interruption drives the direct-commit gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
     /// Observation only.
@@ -42,22 +42,12 @@ impl Tier {
 
 /// Low-tier tools that take a running guest out of service.
 ///
-/// Reversible, and `Low` by action — nothing is destroyed — but a protected
-/// guest must not be taken down by a routine call, so these respect protection
-/// exactly as a destructive call does and need the same waiver or `--lab-mode`.
+/// Reversible, and `Low` by action. This list drives the direct-commit gate and
+/// the audit record, not protection: a protected guest refuses every non-read
+/// call, interrupting or not.
 ///
-/// This is deliberately *not* folded into [`Tier`]. The tier boundary is data
-/// loss; this is service interruption. Merging them would make `stop_vm` look
-/// like a different action class than it is, and an operator who granted `low`
-/// does expect to be able to stop an unprotected guest.
-///
-/// The complement matters as much as the list: `start_vm` and `create_snapshot`
-/// *add* something and stay safe on a protected guest. `create_backup` is the
-/// same in its default `snapshot` mode, but not in `suspend` or `stop` mode --
-/// see [`backup_interrupts`], which answers the per-call question this list
-/// cannot. Snapshotting protected guests before an upgrade is the most common
-/// operation in this lab, and refusing it would make the tool useless for the
-/// case it exists to serve.
+/// `create_backup` is absent because whether it interrupts depends on its
+/// `mode` -- see [`backup_interrupts`].
 pub const INTERRUPTING_TOOLS: &[&str] = &[
     "reset_vm",
     "restart_container",
@@ -70,8 +60,8 @@ pub const INTERRUPTING_TOOLS: &[&str] = &[
 
 /// Whether a tool takes a running guest out of service.
 ///
-/// A destructive tool is not listed here — it is held back by its tier — so
-/// this answers only the low-tier question.
+/// Destructive tools are not listed here; this answers only the low-tier
+/// question.
 #[must_use]
 pub fn interrupts_service(tool: &str) -> bool {
     INTERRUPTING_TOOLS.contains(&tool)
@@ -96,8 +86,7 @@ pub const VALID_BACKUP_MODES: &[&str] = &["snapshot", "suspend", "stop"];
 /// only `snapshot` does not take it out of service. Treating `create_backup`
 /// as uniformly non-interrupting (as [`interrupts_service`] would, since it is
 /// absent from [`INTERRUPTING_TOOLS`]) would let `mode: "stop"` or
-/// `mode: "suspend"` bypass the protection and direct-commit gates that a
-/// plain `stop_vm` call cannot.
+/// `mode: "suspend"` be recorded as non-interrupting.
 ///
 /// Callers must reject any `mode` outside [`VALID_BACKUP_MODES`] before
 /// calling this: an unrecognised value has to fail closed rather than be
@@ -309,9 +298,7 @@ mod interruption_tests {
         }
     }
 
-    /// The complement is the point. Snapshotting a protected guest before an
-    /// upgrade is the most common operation in this lab; if protection refused
-    /// it, the tool would be useless for the case it exists to serve.
+    /// The complement: these add something and take nothing down.
     #[test]
     fn adding_something_does_not_interrupt_service() {
         for tool in [
@@ -322,7 +309,7 @@ mod interruption_tests {
         ] {
             assert!(
                 !interrupts_service(tool),
-                "{tool} adds rather than interrupts and must stay available on a protected guest"
+                "{tool} adds rather than interrupts"
             );
         }
     }
@@ -340,15 +327,13 @@ mod interruption_tests {
         assert!(!interrupts_service("create_snapshot"));
     }
 
-    /// A destructive tool is held back by its tier, not by this list, so it
-    /// must not appear here — otherwise the reason a call was refused becomes
-    /// ambiguous.
+    /// A destructive tool is described by its tier, not by this list.
     #[test]
     fn destructive_tools_are_not_listed_as_interrupting() {
         for tool in super::DESTRUCTIVE_TOOLS {
             assert!(
                 !interrupts_service(tool),
-                "{tool} is destructive; its tier already refuses a protected guest"
+                "{tool} is destructive; its tier already says so"
             );
         }
     }
@@ -368,8 +353,7 @@ mod backup_interrupt_tests {
         assert!(backup_interrupts("suspend"));
     }
 
-    /// `snapshot` does not take the guest out of service, which is what keeps
-    /// `create_backup` usable on a protected guest in its default mode.
+    /// `snapshot` does not take the guest out of service.
     #[test]
     fn snapshot_mode_does_not_interrupt() {
         assert!(!backup_interrupts("snapshot"));

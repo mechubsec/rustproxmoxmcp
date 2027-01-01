@@ -173,9 +173,10 @@ a live guest instead of creating one.
 
 ## Two behaviours that will surprise a 970 caller
 
-- **`stop_vm` on a protected guest is refused.** The third-party server has no
-  such concept. Snapshotting and starting a protected guest are still allowed:
-  protection means "do not take this down", not "do not back it up".
+- **Every change to a protected guest is refused.** The third-party server has
+  no such concept. That includes starting, snapshotting, cloning and backing up,
+  so run scheduled backups of protected guests as Proxmox jobs, not through
+  this server.
 - **A shrinking `resize_disk` is refused, and there is no supported
   alternative here.** Only the `+N` form is accepted, because an absolute size
   may be smaller than the current disk and this server cannot know the current

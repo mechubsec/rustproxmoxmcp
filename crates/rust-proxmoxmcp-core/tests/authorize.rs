@@ -141,7 +141,6 @@ async fn refuses_a_tier_the_grant_does_not_carry() {
             &band_grant(),
             Intent {
                 tier: Tier::Destructive,
-                interrupts: false,
                 override_applies: None,
             },
         )
@@ -152,7 +151,7 @@ async fn refuses_a_tier_the_grant_does_not_carry() {
 
 #[tokio::test]
 async fn a_protected_guest_still_authorizes_for_read_and_reports_protection() {
-    // Protection gates the destructive tier, not observation. A read of a
+    // Protection gates changes, not observation. A read of a
     // protected guest is exactly how an operator checks that it is protected.
     let (index, client, _server) = fixture().await;
     let grant = ProxmoxGrant::read_only();
@@ -192,82 +191,38 @@ fn low_grant() -> ProxmoxGrant {
 }
 
 #[tokio::test]
-async fn a_protected_guest_refuses_an_interrupting_low_call() {
+async fn a_protected_guest_refuses_every_low_call() {
     let (index, client, _server) = fixture().await;
 
-    // 905 carries tag "protected". A stop destroys nothing — it is Tier::Low —
-    // but taking a protected guest out of service is exactly what protection
-    // exists to prevent. Before 0.4 the gate keyed on Destructive alone and
-    // this call would have succeeded.
     let error = index
-        .authorize(&client, "pve3", 905, &low_grant(), Intent::low("stop_vm"))
+        .authorize(&client, "pve3", 905, &low_grant(), Intent::low(false))
         .await
-        .expect_err("a protected guest must refuse an interrupting call");
+        .expect_err("a protected guest must refuse a low call");
 
-    let rendered = error.to_string();
-    assert!(
-        rendered.contains("protected"),
-        "the refusal must name protection, got: {rendered}"
-    );
-    assert!(
-        rendered.contains("interrupting"),
-        "the refusal must say why it was refused, got: {rendered}"
-    );
+    assert!(error.to_string().contains("protected"), "got: {error}");
 }
 
 #[tokio::test]
-async fn a_protected_guest_still_allows_an_additive_low_call() {
+async fn an_override_lets_a_low_call_through() {
     let (index, client, _server) = fixture().await;
 
-    // The complement, and the reason protection is not simply "no mutation":
-    // snapshotting protected guests before an upgrade is the most common
-    // operation in this lab. All five guests upgraded on 2026-08-25 were
-    // tagged protected.
+    // `--protectedtag` or a time-boxed waiver resolves to override_applies=true
+    // at the call site; this is the gate honouring it.
     let authorized = index
-        .authorize(
-            &client,
-            "pve3",
-            905,
-            &low_grant(),
-            Intent::low("create_snapshot"),
-        )
+        .authorize(&client, "pve3", 905, &low_grant(), Intent::low(true))
         .await
-        .expect("snapshotting a protected guest must remain possible");
-
-    assert!(
-        authorized.protection().is_protected(),
-        "the guest is still reported as protected; it is the call that is permitted"
-    );
-}
-
-#[tokio::test]
-async fn an_override_lets_an_interrupting_call_through() {
-    let (index, client, _server) = fixture().await;
-
-    // `--lab-mode` or a time-boxed waiver resolves to override_applies=true at
-    // the call site; this is the gate honouring it.
-    let authorized = index
-        .authorize(
-            &client,
-            "pve3",
-            905,
-            &low_grant(),
-            Intent::low_with_override("stop_vm", true),
-        )
-        .await
-        .expect("an override must permit the interrupting call");
+        .expect("an override must permit the call");
 
     assert!(authorized.protection().is_protected());
 }
 
 #[tokio::test]
-async fn an_unprotected_guest_takes_an_interrupting_call_without_an_override() {
+async fn an_unprotected_guest_takes_a_low_call_without_an_override() {
     let (index, client, _server) = fixture().await;
 
-    // 606 is tagged "disposable". Protection is what holds a call back, not
-    // the interrupting classification by itself.
+    // 606 is tagged "disposable".
     index
-        .authorize(&client, "pve3", 606, &low_grant(), Intent::low("stop_vm"))
+        .authorize(&client, "pve3", 606, &low_grant(), Intent::low(false))
         .await
         .expect("an unprotected guest needs no override");
 }
@@ -283,7 +238,7 @@ async fn a_read_only_grant_cannot_reach_a_low_tool() {
         actions: vec![ProxmoxAction::Read],
     };
     let error = index
-        .authorize(&client, "pve3", 606, &read_only, Intent::low("start_vm"))
+        .authorize(&client, "pve3", 606, &read_only, Intent::low(false))
         .await
         .expect_err("a read-only grant must not reach a low tool");
 
@@ -307,7 +262,7 @@ async fn a_reloaded_pin_protects_without_a_restart() {
     );
 
     let error = index
-        .authorize(&client, "pve3", 606, &low_grant(), Intent::low("stop_vm"))
+        .authorize(&client, "pve3", 606, &low_grant(), Intent::low(false))
         .await
         .expect_err("a guest pinned by a reload must refuse an interrupting call");
     assert!(error.to_string().contains("inventory-pin"), "got: {error}");
