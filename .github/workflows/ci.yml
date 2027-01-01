@@ -40,7 +40,7 @@ jobs:
 
       - name: Installer shell checks
         run: |
-          shellcheck packaging/lxc/install.sh packaging/lxc/tests/test_installer_path_guard.sh
+          shellcheck packaging/lxc/install.sh packaging/lxc/tests/test_installer_path_guard.sh packaging/tests/distribution-smoke.sh
           sh packaging/lxc/tests/test_installer_path_guard.sh
 
       - name: Clippy
@@ -65,6 +65,28 @@ jobs:
             exit 1
           fi
           echo "OK: testing feature excluded from the release build"
+
+  installer:
+    name: Installer on Debian 13
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # master
+        with:
+          toolchain: 1.100.0
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Package
+        run: scripts/package-lxc.sh
+
+      - name: Install, re-run and refusal checks
+        run: packaging/tests/distribution-smoke.sh dist/*.tar.gz
 
   docker-build:
     runs-on: ubuntu-24.04

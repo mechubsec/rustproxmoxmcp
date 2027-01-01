@@ -134,6 +134,13 @@ Two jobs:
 
 ## 4. Stage 2 — the packaging job
 
+**Done (partly), 2027-01-01.** The `installer` job in `ci.yml` runs
+`packaging/tests/distribution-smoke.sh` against the `scripts/package-lxc.sh`
+tarball: install on `debian:13`, the printed `token add` command, a re-run that
+keeps the config byte for byte, and refusal on `debian:12` and `ubuntu:24.04`.
+Not built: the manifest and missing-binary package tests (`package-smoke.sh`)
+and the script's glibc guard.
+
 ### The installer is not modified
 
 `rustjunosmcp` makes its installer testable with env-var hooks —
