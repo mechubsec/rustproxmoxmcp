@@ -112,8 +112,9 @@ Tasks and change sets: `stop_task`\*, `plan_proxmox_destroy`,
 `approve_firewall_change`, `plan_ha_rule_change`, `approve_ha_rule_change`.
 
 \* interrupts a running guest. That axis is tracked separately from the tier: a
-tool can be `low` and still take a service down, and the protection gate applies
-to both.
+tool can be `low` and still take a service down, and needs
+`--allow-direct-commit` when it runs with no change set. Protection does not
+depend on it: a protected guest refuses every tool in this list that names it.
 
 Notes that catch people out:
 
@@ -137,7 +138,7 @@ Notes that catch people out:
 - **Two-stage authorization:**
   1. **Stage 1** (before the catalog call): Bearer token validation, tool and cluster scope checks.
   2. **Stage 2** (guest-addressed tools only): Guest resolution, grant evaluation (VMID range, tag, pool selectors), and fail-closed protection.
-- **Protection union:** A guest is protected if it appears in `protected_vmids` **or** carries a tag from `protected_tags`. A protected guest is refused by every destructive and service-interrupting tool unless a waiver, or lab mode with `--protectedtag`, supplies an override. (Read tools see protected guests normally.)
+- **Protection union:** A guest is protected if it appears in `protected_vmids` **or** carries a tag from `protected_tags`. A protected guest is refused by every mutating tool, including start, snapshot, clone-from and backup in every mode, unless a waiver, or lab mode with `--protectedtag`, supplies an override. (Read tools see protected guests normally.)
 - **A guest-addressed tool never accepts the node from the caller.** It resolves it on every call, and again at apply, because guests migrate. Node-, storage- and task-scoped tools (`get_node_status`, `get_node_updates`, `get_storage`, `list_backups`, `list_isos`, `list_templates`, `list_tasks`, `get_task_status`, `download_iso`, `get_node_firewall_rules`, `get_node_firewall_options`) do take a `node`, because a node is what they address --- there is no guest to resolve one from. The exception that matters is `create_vm`/`create_container`: they name a *guest* but the guest does not exist yet, so the caller supplies the node, and it is the one place a guest-addressed call can reach the wrong host. `stop_task` is deliberately not in that list: it reads the node from the UPID.
 - **Catalog-driven dispatch:** Every read tool's HTTP method, path template, query flag, and type filter is declared once in `catalog.rs`.
 - **In-flight recovery:** A change set left `Applying` with a task handle is re-probed at startup, so an apply interrupted by a restart resolves rather than staying unresolved forever.
@@ -226,8 +227,8 @@ outside the tool call: **there is deliberately no `grant_waiver` tool and no
   - A restore that targets a *new* VMID (`restore_backup_new_vmid`): the
     fixed string `restore_new_vmid`, naming the archive owner guest the
     waiver protects, not the new VMID.
-  - A service-interrupting `low`-tier tool (for example `stop_vm`,
-    `stop_container`, `reboot_vm`): the tool's own name.
+  - A `low`-tier guest tool (for example `stop_vm`, `start_vm`,
+    `create_snapshot`, `create_backup`, `clone_vm`): the tool's own name.
   - An HA rule change planned through `plan_ha_rule_change`: `ha_rule_`
     followed by that call's `op` (`ha_rule_create`, `ha_rule_update`,
     `ha_rule_delete`).

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking:** a protected guest is now refused by every mutating tool, as `docs/reference.md`
+  already said. Newly refused: `start_vm`, `start_container`, `create_snapshot`, `create_backup`
+  with `mode: "snapshot"`, `resize_disk`, and `clone_vm` from a protected source. **If you
+  snapshot, start or back up protected guests through this server, those calls now fail.** Use a
+  Proxmox job or the web UI instead. A waiver whose `ops` names the tool, or `--protectedtag`
+  with `--lab-mode`, still applies; there is no new setting.
+- `approve_proxmox_change_set`, and every low-tier guest tool, re-reads the guest list first, so a
+  newly added `protected` tag is no longer missed until the cache expires.
+- `clone_vm` checks its destination as `create_vm` does, including that the VMID is free.
+
 ## [1.2.1] - 2026-12-26
 
 ### Security

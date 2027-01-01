@@ -1,7 +1,7 @@
 # Read-only container exec — design proposal
 
 **Date:** 2026-12-31
-**Status:** proposed, awaiting the owner's decision
+**Status:** accepted (not building; the owner decided)
 **Issue:** [#216](https://github.com/mechubsec/rustproxmoxmcp/issues/216), split from #210 part 2
 
 ## Recommendation
