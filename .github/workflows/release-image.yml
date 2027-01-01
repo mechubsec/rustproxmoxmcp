@@ -28,7 +28,7 @@ jobs:
       # caller, never widened, so this job must grant them itself -- see
       # mecmcp's docs/RELEASE-WORKFLOWS.md.
       id-token: write
-    uses: mechubsec/mecmcp/.github/workflows/reusable-release-image.yml@1686feb95e6c351474426d08f775effd904a0dc6 # v0.41.0
+    uses: mechubsec/mecmcp/.github/workflows/reusable-release-image.yml@51db7932bf9cf8ba0c1a535b47d0b9b548854f8c # v0.42.1
     with:
       # GHCR requires a lowercase image path; github.repository is already lowercase.
       image: ghcr.io/${{ github.repository }}
@@ -64,7 +64,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: mechubsec/mecmcp/.github/workflows/reusable-registry-publish.yml@1686feb95e6c351474426d08f775effd904a0dc6 # v0.41.0
+    uses: mechubsec/mecmcp/.github/workflows/reusable-registry-publish.yml@51db7932bf9cf8ba0c1a535b47d0b9b548854f8c # v0.42.1
     with:
       version: ${{ needs.tag-version.outputs.version }}
       oci-image: ghcr.io/${{ github.repository }}:${{ needs.tag-version.outputs.version }}

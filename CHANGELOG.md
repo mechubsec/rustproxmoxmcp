@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   newly added `protected` tag is no longer missed until the cache expires.
 - `clone_vm` checks its destination as `create_vm` does, including that the VMID is free.
 
+### Changed
+
+- Dependency: mecmcp v0.42.0 -> v0.42.1, including the pinned release and conformance workflows
+  (previously at v0.41.0).
+
 ## [1.2.1] - 2026-12-26
 
 ### Security
