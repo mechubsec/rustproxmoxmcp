@@ -144,8 +144,8 @@ image first (RepoDigests is empty if the image has not been pulled), then captur
 the complete pinned reference:
 
 ```bash
-docker pull ghcr.io/mechubsec/rustproxmoxmcp:1.2.1
-image=$(docker inspect ghcr.io/mechubsec/rustproxmoxmcp:1.2.1 \
+docker pull ghcr.io/mechubsec/rustproxmoxmcp:1.3.0
+image=$(docker inspect ghcr.io/mechubsec/rustproxmoxmcp:1.3.0 \
     --format '{{index .RepoDigests 0}}')
 ```
 
@@ -168,7 +168,7 @@ cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository mechubsec/rustproxmoxmcp \
   --certificate-github-workflow-trigger push \
-  --certificate-github-workflow-ref refs/tags/v1.2.1 \
+  --certificate-github-workflow-ref refs/tags/v1.3.0 \
   "$image"
 ```
 

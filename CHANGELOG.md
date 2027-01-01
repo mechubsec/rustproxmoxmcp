@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-01
+
+**Breaking release.** A protected guest is now refused by every mutating tool, including
+`create_snapshot`, `start_vm`, `start_container` and snapshot-mode `create_backup`.
+
+### Upgrade note: add waivers before you upgrade
+
+If anything snapshots, starts, backs up, resizes or clones from a protected guest through this
+server, either move that job to Proxmox or add a waiver **before** installing 1.3.0. In
+`/etc/proxmoxmcp/waivers.json` (mode 0600, owned by the service user), add one entry per guest
+whose `ops` names each tool it needs:
+
+```json
+{
+  "version": 1,
+  "waivers": [
+    {
+      "cluster": "example",
+      "vmid": 100,
+      "until": "2027-12-31T23:59:59Z",
+      "reason": "nightly snapshot",
+      "ops": ["create_snapshot", "start_vm"]
+    }
+  ]
+}
+```
+
+Keep any entries the file already has. The file is read at startup, so the upgrade restart
+loads it. A waiver expires at `until`. The schema is in `docs/reference.md`.
+
 ### Security
 
 - **Breaking:** a protected guest is now refused by every mutating tool, as `docs/reference.md`
