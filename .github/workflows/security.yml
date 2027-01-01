@@ -17,7 +17,7 @@ jobs:
   # Secret scan: the shared mechubsec workflow (pinned gitleaks binary; no
   # license needed, unlike gitleaks-action on org repos).
   secrets:
-    uses: mechubsec/.github/.github/workflows/gitleaks.yml@1f46f69afab3cc1c77efa196747bc3a5e45a3755
+    uses: mechubsec/.github/.github/workflows/gitleaks.yml@5bd65e878e3019a81f51dd9dd545933f059d6f76
     with:
       full-history: true
 
