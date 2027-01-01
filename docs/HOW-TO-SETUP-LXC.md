@@ -44,9 +44,9 @@ pveam list local | grep debian-13
 On the Proxmox node (or elsewhere, then copy the tarball to the node):
 
 ```bash
-tarball=rust-proxmoxmcp_1.2.1_amd64.tar.gz
+tarball=rust-proxmoxmcp_1.3.0_amd64.tar.gz
 for f in $tarball $tarball.sha256 $tarball.cosign.bundle; do
-  curl -fsSLO https://github.com/mechubsec/rustproxmoxmcp/releases/download/v1.2.1/$f
+  curl -fsSLO https://github.com/mechubsec/rustproxmoxmcp/releases/download/v1.3.0/$f
 done
 sha256sum -c $tarball.sha256
 cosign verify-blob \
@@ -54,7 +54,7 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository mechubsec/rustproxmoxmcp \
   --certificate-github-workflow-trigger release \
-  --certificate-github-workflow-ref refs/tags/v1.2.1 \
+  --certificate-github-workflow-ref refs/tags/v1.3.0 \
   --bundle $tarball.cosign.bundle $tarball
 ```
 
@@ -65,7 +65,7 @@ Continue only if both checks pass.
 The archive root is one versioned directory:
 
 ```
-rust-proxmoxmcp_1.2.1_amd64/
+rust-proxmoxmcp_1.3.0_amd64/
   rust-proxmoxmcp
   packaging/systemd/rust-proxmoxmcp.service
   packaging/systemd/rust-proxmoxmcp.sysusers
@@ -108,8 +108,8 @@ guest as safe to destroy, and the fleet's own safety rules key on it.
 ## 4. Install
 
 ```bash
-pct push 616 rust-proxmoxmcp_1.2.1_amd64.tar.gz /tmp/pkg.tar.gz
-pct exec 616 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rust-proxmoxmcp_1.2.1_amd64 && bash ./packaging/lxc/install.sh'
+pct push 616 rust-proxmoxmcp_1.3.0_amd64.tar.gz /tmp/pkg.tar.gz
+pct exec 616 -- bash -lc 'cd /tmp && tar xzf pkg.tar.gz && cd rust-proxmoxmcp_1.3.0_amd64 && bash ./packaging/lxc/install.sh'
 ```
 
 `install.sh` creates the `proxmoxmcp` service user, installs the binary and the

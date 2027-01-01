@@ -572,7 +572,7 @@ docker run --rm -i \
   -v "$PWD/clusters.json:/etc/proxmoxmcp/clusters.json:ro" \
   -v "$PWD/secrets:/etc/proxmoxmcp/secrets:ro" \
   -v "$PWD/state:/var/lib/proxmoxmcp" \
-  ghcr.io/mechubsec/rustproxmoxmcp:1.2.1 \
+  ghcr.io/mechubsec/rustproxmoxmcp:1.3.0 \
   --transport stdio \
   --state-file /var/lib/proxmoxmcp/changeset-state.json
 ```

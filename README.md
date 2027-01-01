@@ -24,9 +24,9 @@ One MCP server for many Proxmox VE clusters. It lets an AI agent read guests, no
 You need a Debian 13 amd64 host or LXC (an unprivileged LXC needs `nesting=1`), root, `curl`, [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/), and a Proxmox API token for a [dedicated non-root user](docs/reference.md#the-proxmox-side-token-least-privilege-not-rootpam).
 
 ```bash
-tarball=rust-proxmoxmcp_1.2.1_amd64.tar.gz
+tarball=rust-proxmoxmcp_1.3.0_amd64.tar.gz
 for f in $tarball $tarball.sha256 $tarball.cosign.bundle; do
-  curl -fsSLO https://github.com/mechubsec/rustproxmoxmcp/releases/download/v1.2.1/$f
+  curl -fsSLO https://github.com/mechubsec/rustproxmoxmcp/releases/download/v1.3.0/$f
 done
 sha256sum -c $tarball.sha256
 cosign verify-blob \
@@ -34,14 +34,14 @@ cosign verify-blob \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-github-workflow-repository mechubsec/rustproxmoxmcp \
   --certificate-github-workflow-trigger release \
-  --certificate-github-workflow-ref refs/tags/v1.2.1 \
+  --certificate-github-workflow-ref refs/tags/v1.3.0 \
   --bundle $tarball.cosign.bundle $tarball
 ```
 
 Continue only if both checks pass, then install as root:
 
 ```bash
-tar xzf $tarball && cd rust-proxmoxmcp_1.2.1_amd64
+tar xzf $tarball && cd rust-proxmoxmcp_1.3.0_amd64
 ./packaging/lxc/install.sh
 install -m 0600 -o proxmoxmcp -g proxmoxmcp /dev/null /etc/proxmoxmcp/secrets/pve3.token
 ```
@@ -63,9 +63,9 @@ For Docker, see the [Docker how-to](docs/HOW-TO-SETUP-DOCKER.md).
 Paste this into your AI coding agent:
 
 ```text
-Install rust-proxmoxmcp 1.2.1 from https://github.com/mechubsec/rustproxmoxmcp
+Install rust-proxmoxmcp 1.3.0 from https://github.com/mechubsec/rustproxmoxmcp
 on a Debian 13 amd64 host or LXC that I name, following the Manual steps in its
-README: download the v1.2.1 tarball, its .sha256 and .cosign.bundle, run sha256sum -c and
+README: download the v1.3.0 tarball, its .sha256 and .cosign.bundle, run sha256sum -c and
 cosign verify-blob, run packaging/lxc/install.sh, create the token secret file,
 edit /etc/proxmoxmcp/clusters.json, mint a token with --actions read, then
 systemctl enable --now rust-proxmoxmcp. Check that an unauthenticated POST to
